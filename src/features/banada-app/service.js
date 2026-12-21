@@ -212,7 +212,7 @@ function buddyNewsEmbed(n) {
     lines.push(...n.achievements.map((a) => `🏅 **${escapeMarkdown(a.name)}**${a.how ? ` · ${escapeMarkdown(a.how)}` : ""}`));
   }
   const embed = buddyEmbed(n).setDescription(lines.join("\n"));
-  return n.stage ? embed.setTitle(`${n.stage.name === "Elder" ? "🌌" : "🎉"} ${escapeMarkdown(n.buddy)} grew up!`) : embed;
+  return n.stage ? embed.setTitle(`${n.stage.name.startsWith("Elder") ? "🌌" : "🎉"} ${escapeMarkdown(n.buddy)} grew up!`) : embed;
 }
 
 async function buddyNews(client, body) {
