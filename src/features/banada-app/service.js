@@ -5,6 +5,7 @@
  *
  *   announce  post "pack updated" to the updates channel when it publishes
  *   hatch     welcome a friend's new buddy in the updates channel
+ *   buddy     say there that a buddy grew up or achieved something
  *   alert     DM the bot owner (OWNER_ID) when a friend sends a report or an install fails
  *   status    tell the bot how the Minecraft server is doing, for /server
  *
@@ -122,6 +123,15 @@ async function announce(client, body) {
 
 // ---------------------------------------------------------------- new buddies
 
+// The buddies' pictures, in the app's public repository ("fox-violet-amber.png").
+const PICTURES = "https://raw.githubusercontent.com/thomasgraham18/banada-app/main/assets/buddies/";
+
+/** The buddy's picture, or null for an older server that doesn't say (or nonsense). */
+function picture(body) {
+  const name = text(body?.picture, 60);
+  return /^[a-z]+-[a-z]+-[a-z]+$/.test(name) ? `${PICTURES}${name}.png` : null;
+}
+
 /** Checks a hatched buddy from Banada's site server. */
 function parseHatch(body) {
   const buddy = text(body?.buddy, 40);
@@ -134,11 +144,20 @@ function parseHatch(body) {
     friend: text(body?.friend, 40),
     color: text(body?.color, 20),
     aurora: body?.aurora === true,
+    picture: picture(body),
     count: Number.isInteger(count) && count > 0 && count < 10000 ? count : 1,
   };
 }
 
 const HATCH_COLOUR = { cyan: 0x7ff0ff, mint: 0x5ef2c2, amber: 0xffb36b, violet: 0xb49cff };
+
+function buddyEmbed(b) {
+  return new EmbedBuilder()
+    .setColor(HATCH_COLOUR[b.color] ?? 0x7ff0ff)
+    .setThumbnail(b.picture)
+    .setFooter({ text: "Banada" })
+    .setTimestamp(new Date());
+}
 
 /** "Sam just moved in, and a violet arctic fox followed them. Its name is Pixel." */
 function hatchEmbed(h) {
@@ -147,7 +166,7 @@ function hatchEmbed(h) {
   const friend = h.friend ? escapeMarkdown(h.friend) : "A new friend";
   const igloo = h.count === 1 ? "It's the first buddy in the igloo." : `That makes ${h.count} buddies in the igloo.`;
   const what = `${friend} just moved in, and ${article} ${words} followed them. Its name is **${escapeMarkdown(h.buddy)}**. ${igloo}`;
-  const embed = new EmbedBuilder().setColor(HATCH_COLOUR[h.color] ?? 0x7ff0ff).setFooter({ text: "Banada" }).setTimestamp(new Date());
+  const embed = buddyEmbed(h);
   // About 1 in 20 shimmers in two colours: worth more noise.
   return h.aurora
     ? embed.setTitle("🌌 An aurora buddy hatched!").setDescription(`${what}\n\nIt shimmers in two colours. Only about 1 in 20 ever does.`)
@@ -159,6 +178,48 @@ async function hatch(client, body) {
   const channel = await updatesChannel(client);
   // Pings nobody, whatever a name says.
   const message = await channel.send({ embeds: [hatchEmbed(h)], allowedMentions: { parse: [] } });
+  return { ok: true, messageId: message.id };
+}
+
+/** Checks news about a buddy: a stage it reached, achievements, or both. */
+function parseBuddyNews(body) {
+  const buddy = text(body?.buddy, 40);
+  if (!buddy) throw new Error("buddy is missing.");
+  const earned = (e) => ({ name: text(e?.name, 60), how: text(e?.how, 200) });
+  const stage = earned(body?.stage);
+  const achievements = (Array.isArray(body?.achievements) ? body.achievements : []).map(earned).filter((a) => a.name).slice(0, 20);
+  if (!stage.name && !achievements.length) throw new Error("stage and achievements are missing.");
+  return {
+    buddy,
+    species: text(body?.species, 40),
+    friend: text(body?.friend, 40),
+    color: text(body?.color, 20),
+    picture: picture(body),
+    stage: stage.name ? stage : null,
+    achievements,
+  };
+}
+
+/** "Pixel grew up!" and "Sam's violet arctic fox earned an achievement." */
+function buddyNewsEmbed(n) {
+  const name = `**${escapeMarkdown(n.buddy)}**`;
+  const kind = escapeMarkdown(`${n.color} ${n.species}`.trim()) || "buddy";
+  const who = `${n.friend ? `${escapeMarkdown(n.friend)}'s` : "A friend's"} ${kind} ${name}`;
+  const lines = [];
+  if (n.stage) lines.push(`${who} is ${/^[aeiou]/i.test(n.stage.name) ? "an" : "a"} **${escapeMarkdown(n.stage.name)}** now. ${escapeMarkdown(n.stage.how)}`.trim());
+  if (n.achievements.length) {
+    const count = n.achievements.length === 1 ? "an achievement" : `${n.achievements.length} achievements`;
+    lines.push(`${n.stage ? "It also" : who} earned ${count}:`);
+    lines.push(...n.achievements.map((a) => `🏅 **${escapeMarkdown(a.name)}**${a.how ? ` · ${escapeMarkdown(a.how)}` : ""}`));
+  }
+  const embed = buddyEmbed(n).setDescription(lines.join("\n"));
+  return n.stage ? embed.setTitle(`${n.stage.name === "Elder" ? "🌌" : "🎉"} ${escapeMarkdown(n.buddy)} grew up!`) : embed;
+}
+
+async function buddyNews(client, body) {
+  const n = parseBuddyNews(body);
+  const channel = await updatesChannel(client);
+  const message = await channel.send({ embeds: [buddyNewsEmbed(n)], allowedMentions: { parse: [] } });
   return { ok: true, messageId: message.id };
 }
 
@@ -252,6 +313,9 @@ module.exports = {
   parseHatch,
   hatchEmbed,
   hatch,
+  parseBuddyNews,
+  buddyNewsEmbed,
+  buddyNews,
   parseAlert,
   alertAllowed,
   alert,

@@ -330,6 +330,7 @@ const routes = [
   // ---------------------------------------------------------------- Banada app (features/banada-app)
   ["POST", /^\/api\/banada\/announce$/, ({ client, body }) => asUserError(() => banada.announce(client, body))],
   ["POST", /^\/api\/banada\/hatch$/, ({ client, body }) => asUserError(() => banada.hatch(client, body))],
+  ["POST", /^\/api\/banada\/buddy$/, ({ client, body }) => asUserError(() => banada.buddyNews(client, body))],
   ["POST", /^\/api\/banada\/alert$/, ({ client, body }) => asUserError(() => banada.alert(client, body, config.OWNER_ID))],
   ["PUT", /^\/api\/banada\/status$/, ({ body }) => banada.setStatus(body)],
   ["GET", /^\/api\/banada\/hello$/, ({ client }) => ({ ok: true, bot: client.user?.tag ?? null, channel: banada.settings().channelId })],

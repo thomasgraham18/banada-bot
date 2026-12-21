@@ -44,6 +44,30 @@ test("a new buddy is welcomed without pinging anyone", async () => {
   service.setChannel(null, null);
 });
 
+test("a buddy that grew up or achieved something is told without pinging anyone", async () => {
+  assert.throws(() => service.parseBuddyNews({ buddy: "Pixel" }), /missing/);
+  const say = (body) => service.buddyNewsEmbed(service.parseBuddyNews(body)).toJSON();
+  const fox = { friend: "Sam", buddy: "Pixel", species: "arctic fox", color: "violet", picture: "fox-violet-amber" };
+  const handy = { name: "Handy", how: "Used three different tools" };
+  const grew = say({ ...fox, stage: { name: "Elder", how: "A faint aurora follows it around." } });
+  assert.match(grew.title, /Pixel grew up!/);
+  assert.equal(grew.description, "Sam's violet arctic fox **Pixel** is an **Elder** now. A faint aurora follows it around.");
+  assert.match(grew.thumbnail.url, /assets\/buddies\/fox-violet-amber\.png$/);
+  const one = say({ ...fox, picture: "../../x", achievements: [handy] });
+  assert.equal(one.title, undefined);
+  assert.equal(one.thumbnail, undefined);
+  assert.equal(one.description, "Sam's violet arctic fox **Pixel** earned an achievement:\n🏅 **Handy** · Used three different tools");
+  assert.match(say({ ...fox, stage: { name: "Grown" }, achievements: [handy, handy] }).description, /It also earned 2 achievements/);
+
+  let sent;
+  const channel = { isTextBased: () => true, send: async (m) => ((sent = m), { id: "9" }) };
+  const client = { channels: { fetch: async () => channel } };
+  service.setChannel("123456789012345678", null);
+  assert.deepEqual(await service.buddyNews(client, { ...fox, buddy: "@everyone", achievements: [handy] }), { ok: true, messageId: "9" });
+  assert.deepEqual(sent.allowedMentions, { parse: [] });
+  service.setChannel(null, null);
+});
+
 test("the link token is made once and kept", () => {
   const a = service.linkToken({});
   assert.ok(a.length >= 24);
