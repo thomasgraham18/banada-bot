@@ -8,8 +8,8 @@ in Discord even when Banada is closed.
 - **Pack updates:** every time Banada Admin publishes a pack, the bot posts
   "⛏️ Minecraft 1.0.14 is out" with the pack's "what's new" note in the updates channel.
 - **New buddies:** when a friend's Banada buddy hatches, the bot welcomes it in the updates
-  channel ("Sam just moved in, and a violet arctic fox followed them."). It pings nobody. A rare
-  aurora buddy gets a louder post.
+  channel ("Sam just moved in, and a violet arctic fox followed them."). It pings nobody. It
+  names the buddy's aura too: every buddy has one, and none is rarer than another.
 - **`/server`:** anyone can ask whether the Minecraft server is online and who's playing.
   Banada Admin sends the bot the server's state about once a minute while it runs. If it
   hasn't heard for 3 minutes, `/server` says it can't tell.
@@ -34,7 +34,7 @@ All need `Authorization: Bearer <token>`: the Banada link token or the panel tok
 |---|---|---|
 | `GET /api/banada/hello` | | `{ ok, bot, channel }`: checks the link. |
 | `POST /api/banada/announce` | `{ pack, version?, notes?, kind?: "mods"\|"files"\|"minecraft", game?, test? }` | Posts to the updates channel (a `test` post pings nobody). |
-| `POST /api/banada/hatch` | `{ buddy, species, friend?, color?, aurora?, count?, picture? }` | Welcomes a new buddy in the updates channel. |
+| `POST /api/banada/hatch` | `{ buddy, species, friend?, color?, aura?, count?, picture? }` | Welcomes a new buddy in the updates channel. |
 | `POST /api/banada/buddy` | `{ buddy, stage?: { name, how }, achievements?: [{ name, how }], friend?, species?, color?, picture? }` | Says there that a buddy grew up or achieved something. |
 | `GET /api/banada/member/<discord id>` | | `{ member }`: is that person in the server with the updates channel? Banada lets members in by themselves when they sign in. A 400 means it can't tell. |
 | `POST /api/banada/alert` | `{ title, text?, friend? }` | DMs the owner. |

@@ -30,7 +30,9 @@ test("a new buddy is welcomed without pinging anyone", async () => {
   );
   assert.equal(say(fox).title, undefined);
   assert.match(say({ ...fox, friend: "", color: "amber", count: 1 }).description, /^A new friend .* an amber arctic fox .* first buddy/);
-  assert.match(say({ ...fox, aurora: true }).title, /aurora/);
+  assert.match(say({ ...fox, aura: "Night curtain" }).description, /\*\*Pixel\*\*\. Its aura: \*\*Night curtain\*\*\. That makes 5/);
+  // Nobody's is rarer than another's.
+  assert.equal(say({ ...fox, aurora: true }).title, undefined);
 
   let sent;
   const channel = { isTextBased: () => true, send: async (m) => ((sent = m), { id: "9" }) };
@@ -49,9 +51,9 @@ test("a buddy that grew up or achieved something is told without pinging anyone"
   const say = (body) => service.buddyNewsEmbed(service.parseBuddyNews(body)).toJSON();
   const fox = { friend: "Sam", buddy: "Pixel", species: "arctic fox", color: "violet", picture: "fox-violet-amber" };
   const handy = { name: "Handy", how: "Used three different tools" };
-  const grew = say({ ...fox, stage: { name: "Elder", how: "A faint aurora follows it around." } });
+  const grew = say({ ...fox, stage: { name: "Elder", how: "Its aura burns brighter." } });
   assert.match(grew.title, /Pixel grew up!/);
-  assert.equal(grew.description, "Sam's violet arctic fox **Pixel** is an **Elder** now. A faint aurora follows it around.");
+  assert.equal(grew.description, "Sam's violet arctic fox **Pixel** is an **Elder** now. Its aura burns brighter.");
   assert.match(grew.thumbnail.url, /assets\/buddies\/fox-violet-amber\.png$/);
   const one = say({ ...fox, picture: "../../x", achievements: [handy] });
   assert.equal(one.title, undefined);

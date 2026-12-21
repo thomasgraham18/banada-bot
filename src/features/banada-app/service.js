@@ -144,7 +144,7 @@ function parseHatch(body) {
     species,
     friend: text(body?.friend, 40),
     color: text(body?.color, 20),
-    aurora: body?.aurora === true,
+    aura: text(body?.aura, 40),
     picture: picture(body),
     count: Number.isInteger(count) && count > 0 && count < 10000 ? count : 1,
   };
@@ -160,18 +160,16 @@ function buddyEmbed(b) {
     .setTimestamp(new Date());
 }
 
-/** "Sam just moved in, and a violet arctic fox followed them. Its name is Pixel." */
+/** "Sam just moved in, and a violet arctic fox followed them. Its name is Pixel. Its aura: Night curtain." */
 function hatchEmbed(h) {
   const words = escapeMarkdown(`${h.color} ${h.species}`.trim());
   const article = /^[aeiou]/i.test(words) ? "an" : "a";
   const friend = h.friend ? escapeMarkdown(h.friend) : "A new friend";
   const igloo = h.count === 1 ? "It's the first buddy in the igloo." : `That makes ${h.count} buddies in the igloo.`;
-  const what = `${friend} just moved in, and ${article} ${words} followed them. Its name is **${escapeMarkdown(h.buddy)}**. ${igloo}`;
-  const embed = buddyEmbed(h);
-  // About 1 in 20 shimmers in two colours: worth more noise.
-  return h.aurora
-    ? embed.setTitle("🌌 An aurora buddy hatched!").setDescription(`${what}\n\nIt shimmers in two colours. Only about 1 in 20 ever does.`)
-    : embed.setDescription(what);
+  // Every buddy has one. An older server doesn't say.
+  const aura = h.aura ? ` Its aura: **${escapeMarkdown(h.aura)}**.` : "";
+  const what = `${friend} just moved in, and ${article} ${words} followed them. Its name is **${escapeMarkdown(h.buddy)}**.${aura} ${igloo}`;
+  return buddyEmbed(h).setDescription(what);
 }
 
 async function hatch(client, body) {
