@@ -4,13 +4,14 @@
  * /api/banada/* routes (web/server.js) to:
  *
  *   announce  post "pack updated" to the updates channel when it publishes
+ *   hatch     welcome a friend's new buddy in the updates channel
  *   alert     DM the bot owner (OWNER_ID) when a friend sends a report or an install fails
  *   status    tell the bot how the Minecraft server is doing, for /server
  *
  * Saved in data/banada-app.json: the updates channel and ping role (set with
  * /banada-updates), the link token, and the last server status.
  */
-const { EmbedBuilder } = require("discord.js");
+const { EmbedBuilder, escapeMarkdown } = require("discord.js");
 const { randomBytes } = require("crypto");
 const store = require("../../utils/store");
 
@@ -98,18 +99,67 @@ function announcementEmbed(a, colour) {
     .setTimestamp(new Date());
 }
 
-async function announce(client, body) {
-  const a = parseAnnouncement(body);
-  const { channelId, roleId } = settings();
+/** The updates channel, or a message the admin can show. */
+async function updatesChannel(client) {
+  const { channelId } = settings();
   if (!channelId) throw new Error("No updates channel yet. Run /banada-updates in Discord first.");
   const channel = await client.channels.fetch(channelId).catch(() => null);
   if (!channel?.isTextBased?.()) throw new Error("The updates channel is gone. Run /banada-updates again.");
+  return channel;
+}
+
+async function announce(client, body) {
+  const a = parseAnnouncement(body);
+  const channel = await updatesChannel(client);
+  const { channelId, roleId } = settings();
   const message = await channel.send({
     content: roleId && !a.test ? `<@&${roleId}>` : undefined,
     embeds: [announcementEmbed(a, client.settings?.colour)],
     allowedMentions: { roles: roleId && !a.test ? [roleId] : [] },
   });
   return { ok: true, channel: channel.name ?? channelId, messageId: message.id };
+}
+
+// ---------------------------------------------------------------- new buddies
+
+/** Checks a hatched buddy from Banada's site server. */
+function parseHatch(body) {
+  const buddy = text(body?.buddy, 40);
+  const species = text(body?.species, 40);
+  if (!buddy || !species) throw new Error("buddy or species is missing.");
+  const count = Number(body?.count);
+  return {
+    buddy,
+    species,
+    friend: text(body?.friend, 40),
+    color: text(body?.color, 20),
+    aurora: body?.aurora === true,
+    count: Number.isInteger(count) && count > 0 && count < 10000 ? count : 1,
+  };
+}
+
+const HATCH_COLOUR = { cyan: 0x7ff0ff, mint: 0x5ef2c2, amber: 0xffb36b, violet: 0xb49cff };
+
+/** "Sam just moved in, and a violet arctic fox followed them. Its name is Pixel." */
+function hatchEmbed(h) {
+  const words = escapeMarkdown(`${h.color} ${h.species}`.trim());
+  const article = /^[aeiou]/i.test(words) ? "an" : "a";
+  const friend = h.friend ? escapeMarkdown(h.friend) : "A new friend";
+  const igloo = h.count === 1 ? "It's the first buddy in the igloo." : `That makes ${h.count} buddies in the igloo.`;
+  const what = `${friend} just moved in, and ${article} ${words} followed them. Its name is **${escapeMarkdown(h.buddy)}**. ${igloo}`;
+  const embed = new EmbedBuilder().setColor(HATCH_COLOUR[h.color] ?? 0x7ff0ff).setFooter({ text: "Banada" }).setTimestamp(new Date());
+  // About 1 in 20 shimmers in two colours: worth more noise.
+  return h.aurora
+    ? embed.setTitle("🌌 An aurora buddy hatched!").setDescription(`${what}\n\nIt shimmers in two colours. Only about 1 in 20 ever does.`)
+    : embed.setDescription(what);
+}
+
+async function hatch(client, body) {
+  const h = parseHatch(body);
+  const channel = await updatesChannel(client);
+  // Pings nobody, whatever a name says.
+  const message = await channel.send({ embeds: [hatchEmbed(h)], allowedMentions: { parse: [] } });
+  return { ok: true, messageId: message.id };
 }
 
 // ---------------------------------------------------------------- alerts
@@ -199,6 +249,9 @@ module.exports = {
   parseAnnouncement,
   announcementEmbed,
   announce,
+  parseHatch,
+  hatchEmbed,
+  hatch,
   parseAlert,
   alertAllowed,
   alert,

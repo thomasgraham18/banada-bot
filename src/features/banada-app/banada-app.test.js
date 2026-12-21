@@ -20,6 +20,30 @@ test("announcements are checked and trimmed", () => {
   assert.match(embed.description, /Added Create/);
 });
 
+test("a new buddy is welcomed without pinging anyone", async () => {
+  assert.throws(() => service.parseHatch({ buddy: "Pixel" }), /species is missing/);
+  const say = (body) => service.hatchEmbed(service.parseHatch(body)).toJSON();
+  const fox = { friend: "Sam", buddy: "Pixel", species: "arctic fox", color: "violet", count: 5 };
+  assert.equal(
+    say(fox).description,
+    "Sam just moved in, and a violet arctic fox followed them. Its name is **Pixel**. That makes 5 buddies in the igloo."
+  );
+  assert.equal(say(fox).title, undefined);
+  assert.match(say({ ...fox, friend: "", color: "amber", count: 1 }).description, /^A new friend .* an amber arctic fox .* first buddy/);
+  assert.match(say({ ...fox, aurora: true }).title, /aurora/);
+
+  let sent;
+  const channel = { isTextBased: () => true, send: async (m) => ((sent = m), { id: "9" }) };
+  const client = { channels: { fetch: async () => channel } };
+  await assert.rejects(service.hatch(client, fox), /No updates channel yet/);
+  service.setChannel("123456789012345678", null);
+  assert.deepEqual(await service.hatch(client, { ...fox, buddy: "@everyone" }), { ok: true, messageId: "9" });
+  assert.deepEqual(sent.allowedMentions, { parse: [] });
+  await service.announce(client, { pack: "Minecraft" });
+  assert.match(sent.embeds[0].toJSON().title, /Minecraft is out/);
+  service.setChannel(null, null);
+});
+
 test("the link token is made once and kept", () => {
   const a = service.linkToken({});
   assert.ok(a.length >= 24);
