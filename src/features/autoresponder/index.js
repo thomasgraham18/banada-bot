@@ -8,7 +8,7 @@
  *   listeners.js  messageCreate / messageReactionAdd listeners
  *   commands/     the two top-level commands
  */
-require("./db"); // runs migrations
+const store = require("./db"); // runs migrations
 
 const matcher = require("./matcher");
 
@@ -19,6 +19,8 @@ module.exports = {
     require("./listeners")();
   },
   api: {
+    /** Roles a member gets by typing a trigger. */
+    selfAssignRoles: (guildId) => store.addedRoles(guildId),
     /** Does `text` match `trigger` under this package's rules? */
     matches: matcher.matches,
   },

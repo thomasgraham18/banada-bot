@@ -13,6 +13,12 @@ module.exports = {
     require("./listeners")();
   },
   api: {
+    /** Roles for boosting or wearing the server tag, and the boosters' own. */
+    selfAssignRoles: (guildId) => {
+      const { awardRoleId, byRole } = store.boosterCache.get(guildId);
+      const badge = store.badge.get(guildId);
+      return [awardRoleId, ...byRole.keys(), ...(badge.enabled ? badge.roleIds : [])].filter(Boolean);
+    },
     /** The booster role id a member owns in a guild, or null. */
     boosterRoleOf: (guildId, userId) => store.roles.byOwner(guildId, userId),
     /** True if we have recorded the member as wearing the guild's tag. */

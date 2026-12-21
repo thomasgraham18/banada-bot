@@ -111,16 +111,18 @@ test("alerts are capped per hour", () => {
 test("only members of the owner's server are members", async () => {
   const ID = "123456789012345678";
   const discordError = (code) => Object.assign(new Error("x"), { code });
-  const guild = (ownerId, fetch) => ({ ownerId, members: { fetch } });
+  const guild = (ownerId, fetch) => ({ id: "900", ownerId, members: { fetch } });
   const asked = [];
-  const mine = guild("1", async (q) => (asked.push(q), {}));
-  const other = guild("2", async () => ({}));
+  // The member's role cache holds @everyone too, under the server's own id.
+  const found = { roles: { cache: new Map([["900", {}], ["901", {}], ["902", {}]]) } };
+  const mine = guild("1", async (q) => (asked.push(q), found));
+  const other = guild("2", async () => found);
   const client = (guilds, channel = null) => ({
     guilds: { cache: new Map(guilds.map((g, i) => [i, g])) },
     channels: { fetch: async () => channel },
   });
 
-  assert.deepEqual(await service.member(client([other, mine]), ID, "1"), { member: true });
+  assert.deepEqual(await service.member(client([other, mine]), ID, "1"), { member: true, roles: ["901", "902"] });
   assert.deepEqual(asked, [{ user: ID, force: true }]);
   // Being in some other server the bot is in doesn't count.
   await assert.rejects(service.member(client([other]), ID, "1"), /which server is yours/);
@@ -143,4 +145,34 @@ test("a new Banada is announced as the app, not as a pack", () => {
   assert.match(embed.description, /A shorter sidebar/);
   assert.match(embed.description, /offers the new version/);
   assert.doesNotMatch(embed.description, /press \*\*Update\*\*/);
+});
+
+test("the server's roles are listed highest first, marked when members can take them", async () => {
+  const G = "900000000000000001";
+  const id = (n) => `90000000000000001${n}`;
+  const role = (roleId, rawPosition, extra = {}) => [roleId, { id: roleId, name: `r${rawPosition}`, rawPosition, hexColor: "#112233", managed: false, ...extra }];
+  const all = new Map([role(G, 0), role(id(1), 1), role(id(2), 9, { managed: true }), ...[3, 4, 5, 6, 7, 8].map((n) => role(id(n), n))]);
+  const guild = { id: G, ownerId: "1", roles: { fetch: async () => all } };
+  const client = { guilds: { cache: new Map([[G, guild]]) }, channels: { fetch: async () => null } };
+
+  // One role through each way a member can take one; 1 is left to the staff.
+  const autorole = require("../autorole/db");
+  autorole.join.add(G, id(3));
+  const levels = require("../levels/db");
+  levels.setLevelRole(G, 5, id(4));
+  levels.updateConfig(G, { enabled: true });
+  require("../autoresponder/db").setTriggerRole(G, "hi", id(5), "add", true);
+  require("../autoresponder/db").setTriggerRole(G, "bye", id(1), "remove", true);
+  require("../voicemaster/db").setConfig(G, { join_role_id: id(6) });
+  require("../boosterrole/db").settings.set(G, "award_role_id", id(7));
+  autorole.button.replace(G, "m1", [{ channel_id: "c", idx: 1, role_id: id(8), label: null, emoji: null, style: 1 }]);
+
+  const list = await service.roles(client, "1");
+  assert.deepEqual(list.map((r) => r.name), ["r8", "r7", "r6", "r5", "r4", "r3", "r1"]);
+  assert.deepEqual(list.filter((r) => !r.selfAssign).map((r) => r.id), [id(1)]);
+  assert.deepEqual(list.at(-1), { id: id(1), name: "r1", color: "#112233", selfAssign: false });
+
+  guild.roles.fetch = async () => Promise.reject(new Error("x"));
+  await assert.rejects(service.roles(client, "1"), /didn't say/);
+  await assert.rejects(service.roles({ ...client, guilds: { cache: new Map() } }, "1"), /which server is yours/);
 });

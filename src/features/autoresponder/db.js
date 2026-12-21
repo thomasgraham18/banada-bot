@@ -233,6 +233,10 @@ function setTriggerRole(guildId, trigger, roleId, action, enabled) {
   return result.changes > 0;
 }
 
+/** Every role some autoresponder of the guild gives. */
+const addedRoles = (guildId) =>
+  db.all("SELECT DISTINCT role_id FROM autoresponder_roles WHERE guild_id = ? AND action = 'add'", guildId).map((r) => r.role_id);
+
 const listTriggerRoles = (guildId, trigger, action) =>
   db.all("SELECT role_id FROM autoresponder_roles WHERE guild_id = ? AND trigger = ? AND action = ?", guildId, trigger, action).map((r) => r.role_id);
 
@@ -392,6 +396,7 @@ module.exports = {
   resetAutoresponders,
   setTriggerRole,
   listTriggerRoles,
+  addedRoles,
   setExclusive,
   listExclusive,
   listReactions,

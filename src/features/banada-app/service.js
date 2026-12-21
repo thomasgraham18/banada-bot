@@ -8,7 +8,9 @@
  *   buddy     say there that a buddy grew up or achieved something
  *   alert     DM the bot owner (OWNER_ID) when a friend sends a report or an install fails
  *   status    tell the bot how the Minecraft server is doing, for /server
- *   member    ask whether a Discord user is in the owner's server (Banada's sign-in)
+ *   member    ask whether a Discord user is in the owner's server, and with which
+ *             roles (Banada's sign-in)
+ *   roles     list that server's roles, so the owner can pick one in Banada Admin
  *
  * Saved in data/banada-app.json: the updates channel and ping role (set with
  * /banada-updates), the link token, and the last server status.
@@ -16,6 +18,7 @@
 const { EmbedBuilder, escapeMarkdown } = require("discord.js");
 const { randomBytes } = require("crypto");
 const store = require("../../utils/store");
+const features = require("../../handlers/features");
 
 const FILE = "banada-app";
 
@@ -245,18 +248,48 @@ async function homeGuild(client, ownerId) {
   throw new Error("I don't know which server is yours. Run /banada-updates there first.");
 }
 
-/** Is this Discord user in the owner's server? Throws when that can't be told. */
+/**
+ * Is this Discord user in the owner's server, and with which roles (their ids,
+ * without @everyone)? Throws when that can't be told.
+ */
 async function member(client, userId, ownerId) {
   if (!SNOWFLAKE.test(String(userId))) throw new Error("That isn't a Discord user id.");
   const guild = await homeGuild(client, ownerId);
   try {
     // `force`: someone who left a moment ago may still be in the cache.
-    await guild.members.fetch({ user: String(userId), force: true });
-    return { member: true };
+    const found = await guild.members.fetch({ user: String(userId), force: true });
+    return { member: true, roles: [...found.roles.cache.keys()].filter((id) => id !== guild.id) };
   } catch (err) {
     if (NOT_THERE.has(err?.code)) return { member: false };
     throw new Error("Discord didn't say whether they're in the server.");
   }
+}
+
+// The packages that can give a member a role for something they do themselves.
+const SELF_ASSIGN = ["autorole", "levels", "autoresponder", "voicemaster", "boosterrole"];
+
+/** The ids of the roles members of a server can get by themselves through this bot. */
+function selfAssignRoles(guildId) {
+  return new Set(SELF_ASSIGN.flatMap((name) => features.api(name)?.selfAssignRoles?.(guildId) ?? []));
+}
+
+/**
+ * The roles of the owner's server, highest first, without @everyone and the
+ * managed ones (bots, boosts, links). `selfAssign`: members can get it by themselves.
+ */
+async function roles(client, ownerId) {
+  const guild = await homeGuild(client, ownerId);
+  let all;
+  try {
+    all = await guild.roles.fetch(); // from Discord, so a deleted role is gone
+  } catch {
+    throw new Error("Discord didn't say which roles the server has.");
+  }
+  const own = selfAssignRoles(guild.id);
+  return [...all.values()]
+    .filter((r) => r.id !== guild.id && !r.managed)
+    .sort((a, b) => b.rawPosition - a.rawPosition || (BigInt(a.id) < BigInt(b.id) ? -1 : 1))
+    .map((r) => ({ id: r.id, name: r.name, color: r.hexColor, selfAssign: own.has(r.id) }));
 }
 
 // ---------------------------------------------------------------- alerts
@@ -353,6 +386,8 @@ module.exports = {
   buddyNewsEmbed,
   buddyNews,
   member,
+  roles,
+  selfAssignRoles,
   parseAlert,
   alertAllowed,
   alert,

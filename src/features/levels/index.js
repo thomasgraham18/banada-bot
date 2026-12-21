@@ -16,6 +16,11 @@ module.exports = {
     require("./listeners")(client);
   },
   api: {
+    /** Level roles (earned by chatting), when levelling is on. */
+    selfAssignRoles: (guildId) => {
+      const { enabled, roles } = store.settings.get(guildId);
+      return enabled ? roles.map((r) => r.roleId) : [];
+    },
     getLevel: store.getLevel,
     getXp: store.getXp,
     getLeaderboard: store.getLeaderboard,

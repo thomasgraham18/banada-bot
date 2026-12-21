@@ -11,6 +11,13 @@ module.exports = {
     require("./listeners")(client);
   },
   api: {
+    /** Role IDs a member can get alone: on joining, or from a reaction, button or dropdown. */
+    selfAssignRoles: (guildId) => [
+      ...store.join.list(guildId),
+      ...store.reaction.all(guildId).map((r) => r.role_id),
+      ...store.button.all(guildId).map((r) => r.role_id),
+      ...store.dropdown.all(guildId).flatMap((menu) => menu.options.map((o) => o.role_id)),
+    ],
     /** Join roles of a guild (role IDs). */
     joinRoles: (guildId) => [...store.join.list(guildId)],
     /**
