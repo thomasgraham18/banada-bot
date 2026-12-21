@@ -8,6 +8,7 @@
  *   buddy     say there that a buddy grew up or achieved something
  *   alert     DM the bot owner (OWNER_ID) when a friend sends a report or an install fails
  *   status    tell the bot how the Minecraft server is doing, for /server
+ *   member    ask whether a Discord user is in the owner's server (Banada's sign-in)
  *
  * Saved in data/banada-app.json: the updates channel and ping role (set with
  * /banada-updates), the link token, and the last server status.
@@ -223,6 +224,41 @@ async function buddyNews(client, body) {
   return { ok: true, messageId: message.id };
 }
 
+// ---------------------------------------------------------------- sign-in
+
+// Discord's own "Unknown Member" and "Unknown User": a clear no.
+const NOT_THERE = new Set([10007, 10013]);
+
+/**
+ * The owner's server: the one with the updates channel, else the only one
+ * the owner owns. The bot may be in others, and being in one of those must
+ * not let anybody into Banada.
+ */
+async function homeGuild(client, ownerId) {
+  const { channelId } = settings();
+  if (channelId) {
+    const channel = await client.channels.fetch(channelId).catch(() => null);
+    if (channel?.guild) return channel.guild;
+  }
+  const owned = [...client.guilds.cache.values()].filter((g) => ownerId && g.ownerId === String(ownerId));
+  if (owned.length === 1) return owned[0];
+  throw new Error("I don't know which server is yours. Run /banada-updates there first.");
+}
+
+/** Is this Discord user in the owner's server? Throws when that can't be told. */
+async function member(client, userId, ownerId) {
+  if (!SNOWFLAKE.test(String(userId))) throw new Error("That isn't a Discord user id.");
+  const guild = await homeGuild(client, ownerId);
+  try {
+    // `force`: someone who left a moment ago may still be in the cache.
+    await guild.members.fetch({ user: String(userId), force: true });
+    return { member: true };
+  } catch (err) {
+    if (NOT_THERE.has(err?.code)) return { member: false };
+    throw new Error("Discord didn't say whether they're in the server.");
+  }
+}
+
 // ---------------------------------------------------------------- alerts
 
 const sentAlerts = [];
@@ -316,6 +352,7 @@ module.exports = {
   parseBuddyNews,
   buddyNewsEmbed,
   buddyNews,
+  member,
   parseAlert,
   alertAllowed,
   alert,
