@@ -8,7 +8,9 @@
  *   WEB_TOKEN  (config.json or env) panel password. When unset, one is
  *              generated, saved to data/panel.json and printed at startup.
  *
- * Every /api request needs "Authorization: Bearer <token>".
+ * Every /api request needs "Authorization: Bearer <token>". The /api/banada/*
+ * routes (called by Banada Admin) also take the Banada link token instead, so
+ * the admin never needs the full panel password.
  */
 const http = require("http");
 const fs = require("fs");
@@ -26,6 +28,7 @@ const player = require("../utils/player");
 const panel = require("./panel");
 const oauth = require("./oauth");
 const context = require("../core/context");
+const banada = require("../features/banada-app/service");
 
 const PUBLIC_DIR = path.join(__dirname, "public");
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -149,6 +152,16 @@ function queueInfo(queue) {
     length: queue.songs.length,
     totalDuration: queue.formattedDuration,
   };
+}
+
+/** Runs `fn`; a plain Error from it becomes a 400 the caller can show. */
+async function asUserError(fn) {
+  try {
+    return await fn();
+  } catch (err) {
+    if (err instanceof HttpError) throw err;
+    throw new HttpError(400, err?.message ?? String(err));
+  }
 }
 
 // ---------------------------------------------------------------- routes
@@ -314,6 +327,12 @@ const routes = [
   ["GET", /^\/api\/reaction-roles\/activity$/, () =>
     require("../handlers/features").api("autorole")?.activity() ?? []],
 
+  // ---------------------------------------------------------------- Banada app (features/banada-app)
+  ["POST", /^\/api\/banada\/announce$/, ({ client, body }) => asUserError(() => banada.announce(client, body))],
+  ["POST", /^\/api\/banada\/alert$/, ({ client, body }) => asUserError(() => banada.alert(client, body, config.OWNER_ID))],
+  ["PUT", /^\/api\/banada\/status$/, ({ body }) => banada.setStatus(body)],
+  ["GET", /^\/api\/banada\/hello$/, ({ client }) => ({ ok: true, bot: client.user?.tag ?? null, channel: banada.settings().channelId })],
+
   ["POST", /^\/api\/music\/(\d+)\/(\w+)$/, async ({ client, params, body }) => {
     const [guildId, action] = params;
     const queue = client.distube.getQueue(guildId);
@@ -368,6 +387,7 @@ function start(client) {
   const host = process.env.WEB_HOST || config.WEB_HOST || "127.0.0.1";
   if (String(process.env.WEB_DISABLED || config.WEB_DISABLED) === "true") return null;
   const token = panelToken();
+  const banadaToken = banada.linkToken(config);
   oauth.start(client);
 
   const server = http.createServer(async (req, res) => {
@@ -389,7 +409,9 @@ function start(client) {
       return serveStatic(req, res);
     }
 
-    if (!authorised(req, token)) return send(res, 401, { error: "Wrong or missing panel token." });
+    const banadaRoute = url.pathname.startsWith("/api/banada/");
+    if (!authorised(req, token) && !(banadaRoute && authorised(req, banadaToken)))
+      return send(res, 401, { error: "Wrong or missing panel token." });
 
     const route = routes.find(([method, pattern]) => method === req.method && pattern.test(url.pathname));
     if (!route) return send(res, 404, { error: "Unknown API route." });
@@ -418,6 +440,7 @@ function start(client) {
     console.log(
       `${blue("[INFO]")} Web panel: ${magenta(`http://${shown}:${port}/#token=${token}`)}`
     );
+    console.log(`${blue("[INFO]")} Banada link token (Banada Admin > Health > Discord): ${magenta(banadaToken)}`);
   });
   return server;
 }

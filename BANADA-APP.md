@@ -1,0 +1,37 @@
+# Banada app link
+
+[Banada](https://github.com/thomasgraham18/banada-app) is the friends' mod and pack installer.
+Banada Admin (on the same PC as the bot) tells the bot about it, so friends hear about things
+in Discord even when Banada is closed.
+
+## What it does
+- **Pack updates:** every time Banada Admin publishes a pack, the bot posts
+  "⛏️ Minecraft 1.0.14 is out" with the pack's "what's new" note in the updates channel.
+- **`/server`:** anyone can ask whether the Minecraft server is online and who's playing.
+  Banada Admin sends the bot the server's state about once a minute while it runs. If it
+  hasn't heard for 3 minutes, `/server` says it can't tell.
+- **Help alerts:** when a friend presses "Send to Thomas" or an install fails, the bot DMs
+  `OWNER_ID` (at most 20 an hour).
+
+## Set up
+1. Update and restart the bot: `docker compose up -d --build`, then `npm run deploy` once
+   (from `src`) so Discord learns `/server` and `/banada-updates`.
+2. In Discord: `/banada-updates channel:#updates` (optionally `ping:@Role`). Needs Manage Server.
+   Run it with no channel to turn the posts off.
+3. Copy the **Banada link token** from the bot's startup log (`docker compose logs banadabot`),
+   or set your own as `BANADA_TOKEN` in `config.json`.
+4. In Banada Admin: Health → Discord, paste the bot's address (`http://127.0.0.1:3000`) and
+   the token, then press **Send test**.
+
+## API (src/web/server.js, src/features/banada-app/)
+All need `Authorization: Bearer <token>`: the Banada link token or the panel token. Only
+`/api/banada/*` accepts the link token, so Banada Admin never holds the panel password.
+
+| Route | Body | Does |
+|---|---|---|
+| `GET /api/banada/hello` | | `{ ok, bot, channel }`: checks the link. |
+| `POST /api/banada/announce` | `{ pack, version?, notes?, kind?: "mods"\|"files"\|"minecraft", game?, test? }` | Posts to the updates channel (a `test` post pings nobody). |
+| `POST /api/banada/alert` | `{ title, text?, friend? }` | DMs the owner. |
+| `PUT /api/banada/status` | `{ online, players?: [names], max?, name?, address?, version? }` | Remembers the server's state for `/server` (in memory only). |
+
+Errors come back as `{ error }` with a 400, in plain words the admin can show.

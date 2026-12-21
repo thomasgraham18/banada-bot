@@ -1,0 +1,210 @@
+/**
+ * The link between the Banada app (github.com/thomasgraham18/banada-app) and
+ * this bot. Banada Admin, running on the same PC, calls the web panel's
+ * /api/banada/* routes (web/server.js) to:
+ *
+ *   announce  post "pack updated" to the updates channel when it publishes
+ *   alert     DM the bot owner (OWNER_ID) when a friend sends a report or an install fails
+ *   status    tell the bot how the Minecraft server is doing, for /server
+ *
+ * Saved in data/banada-app.json: the updates channel and ping role (set with
+ * /banada-updates), the link token, and the last server status.
+ */
+const { EmbedBuilder } = require("discord.js");
+const { randomBytes } = require("crypto");
+const store = require("../../utils/store");
+
+const FILE = "banada-app";
+
+// A status older than this means Banada Admin stopped telling us (closed, or the PC is off).
+const STATUS_STALE_MS = 3 * 60 * 1000;
+// At most this many DMs to the owner per hour, so a broken PC can't flood them.
+const ALERTS_PER_HOUR = 20;
+
+const SNOWFLAKE = /^\d{5,25}$/;
+
+function load() {
+  const saved = store.read(FILE, {});
+  return saved && typeof saved === "object" ? saved : {};
+}
+
+function save(patch) {
+  const next = { ...load(), ...patch };
+  store.write(FILE, next);
+  return next;
+}
+
+/** Text from a request: a trimmed string of at most `max` characters, or "". */
+function text(value, max) {
+  if (typeof value !== "string" && typeof value !== "number") return "";
+  const s = String(value).replace(/\r\n/g, "\n").trim();
+  return s.length > max ? `${s.slice(0, max - 1)}…` : s;
+}
+
+/**
+ * The token Banada Admin uses. BANADA_TOKEN (config.json or env) wins;
+ * otherwise one is made once and kept in data/banada-app.json.
+ */
+function linkToken(config = {}) {
+  const configured = process.env.BANADA_TOKEN || config.BANADA_TOKEN;
+  if (configured) return String(configured);
+  const saved = load();
+  if (typeof saved.token === "string" && saved.token.length >= 24) return saved.token;
+  return save({ token: randomBytes(24).toString("base64url") }).token;
+}
+
+// ---------------------------------------------------------------- settings
+
+function settings() {
+  const s = load();
+  return {
+    channelId: SNOWFLAKE.test(String(s.channelId ?? "")) ? String(s.channelId) : null,
+    roleId: SNOWFLAKE.test(String(s.roleId ?? "")) ? String(s.roleId) : null,
+  };
+}
+
+function setChannel(channelId, roleId) {
+  return save({ channelId: channelId ?? null, roleId: roleId ?? null });
+}
+
+// ---------------------------------------------------------------- announce
+
+/** Checks a publish from Banada Admin. Throws a message the admin can show. */
+function parseAnnouncement(body) {
+  const pack = text(body?.pack, 100);
+  if (!pack) throw new Error("pack is missing.");
+  return {
+    pack,
+    version: text(body?.version, 40),
+    notes: text(body?.notes, 3500),
+    kind: ["mods", "files", "minecraft"].includes(body?.kind) ? body.kind : "mods",
+    game: text(body?.game, 100),
+    test: body?.test === true,
+  };
+}
+
+const KIND_ICON = { minecraft: "⛏️", mods: "🧩", files: "📁" };
+
+function announcementEmbed(a, colour) {
+  const title = `${KIND_ICON[a.kind]} ${a.pack}${a.version ? ` ${a.version}` : ""} is out`;
+  const lines = [];
+  if (a.notes) lines.push(a.notes);
+  lines.push(a.notes ? "" : null, "Open **Banada** and press **Update** to get it.");
+  return new EmbedBuilder()
+    .setTitle(a.test ? `Test: ${title}` : title)
+    .setDescription(lines.filter((l) => l !== null).join("\n"))
+    .setColor(parseInt(colour, 16) || 0x22d3ee)
+    .setFooter({ text: a.game && a.game !== a.pack ? `Banada · ${a.game}` : "Banada" })
+    .setTimestamp(new Date());
+}
+
+async function announce(client, body) {
+  const a = parseAnnouncement(body);
+  const { channelId, roleId } = settings();
+  if (!channelId) throw new Error("No updates channel yet. Run /banada-updates in Discord first.");
+  const channel = await client.channels.fetch(channelId).catch(() => null);
+  if (!channel?.isTextBased?.()) throw new Error("The updates channel is gone. Run /banada-updates again.");
+  const message = await channel.send({
+    content: roleId && !a.test ? `<@&${roleId}>` : undefined,
+    embeds: [announcementEmbed(a, client.settings?.colour)],
+    allowedMentions: { roles: roleId && !a.test ? [roleId] : [] },
+  });
+  return { ok: true, channel: channel.name ?? channelId, messageId: message.id };
+}
+
+// ---------------------------------------------------------------- alerts
+
+const sentAlerts = [];
+
+function parseAlert(body) {
+  const title = text(body?.title, 200);
+  if (!title) throw new Error("title is missing.");
+  return { title, text: text(body?.text, 3500), friend: text(body?.friend, 100) };
+}
+
+/** True when another alert may go out now (and counts it). */
+function alertAllowed(now = Date.now()) {
+  while (sentAlerts.length && now - sentAlerts[0] > 3600_000) sentAlerts.shift();
+  if (sentAlerts.length >= ALERTS_PER_HOUR) return false;
+  sentAlerts.push(now);
+  return true;
+}
+
+async function alert(client, body, ownerId) {
+  const a = parseAlert(body);
+  if (!ownerId) throw new Error("OWNER_ID is not set in config.json.");
+  if (!alertAllowed()) return { ok: false, skipped: "Too many alerts this hour." };
+  const user = await client.users.fetch(ownerId);
+  await user.send({
+    embeds: [
+      new EmbedBuilder()
+        .setTitle(`🛟 ${a.title}`)
+        .setDescription(a.text || "Open Banada Admin to see it.")
+        .setColor(0xfb7185)
+        .setFooter({ text: a.friend ? `Banada · ${a.friend}` : "Banada" })
+        .setTimestamp(new Date()),
+    ],
+  });
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------- server status
+
+/** Checks a status update from Banada Admin. */
+function parseStatus(body) {
+  const players = Array.isArray(body?.players)
+    ? body.players.map((p) => text(p, 32)).filter(Boolean).slice(0, 100)
+    : [];
+  const max = Number(body?.max);
+  return {
+    online: body?.online === true,
+    players,
+    max: Number.isInteger(max) && max > 0 && max < 100000 ? max : null,
+    name: text(body?.name, 100),
+    address: text(body?.address, 200),
+    version: text(body?.version, 60),
+  };
+}
+
+let lastStatus = null; // { ...parseStatus(), at }
+
+function setStatus(body, now = Date.now()) {
+  lastStatus = { ...parseStatus(body), at: now };
+  return { ok: true };
+}
+
+/** What /server says, as plain lines. `status` is lastStatus (or a test's). */
+function describeStatus(status, now = Date.now()) {
+  if (!status || now - status.at > STATUS_STALE_MS)
+    return { state: "unknown", title: "🤷 Can't tell right now", lines: ["Banada Admin isn't running, so I can't see the server. Ask Thomas."] };
+  const name = status.name || "The Minecraft server";
+  if (!status.online) return { state: "offline", title: `🔴 ${name} is offline`, lines: [] };
+  const count = status.players.length;
+  const lines = [
+    count === 0
+      ? "Nobody is playing right now."
+      : `${count}${status.max ? ` of ${status.max}` : ""} playing: ${status.players.join(", ")}`,
+  ];
+  if (status.version) lines.push(`Version: ${status.version}`);
+  if (status.address) lines.push(`Address: \`${status.address}\``);
+  return { state: "online", title: `🟢 ${name} is online`, lines };
+}
+
+const currentStatus = () => lastStatus;
+
+module.exports = {
+  linkToken,
+  settings,
+  setChannel,
+  parseAnnouncement,
+  announcementEmbed,
+  announce,
+  parseAlert,
+  alertAllowed,
+  alert,
+  parseStatus,
+  setStatus,
+  describeStatus,
+  currentStatus,
+  STATUS_STALE_MS,
+};
