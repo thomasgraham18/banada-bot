@@ -36,6 +36,7 @@ All need `Authorization: Bearer <token>`: the Banada link token or the panel tok
 | `POST /api/banada/announce` | `{ pack, version?, notes?, kind?: "mods"\|"files"\|"minecraft", game?, test? }` | Posts to the updates channel (a `test` post pings nobody). |
 | `POST /api/banada/hatch` | `{ buddy, species, friend?, color?, aurora?, count?, picture? }` | Welcomes a new buddy in the updates channel. |
 | `POST /api/banada/buddy` | `{ buddy, stage?: { name, how }, achievements?: [{ name, how }], friend?, species?, color?, picture? }` | Says there that a buddy grew up or achieved something. |
+| `GET /api/banada/member/<discord id>` | | `{ member }`: is that person in the server with the updates channel? Banada lets members in by themselves when they sign in. A 400 means it can't tell. |
 | `POST /api/banada/alert` | `{ title, text?, friend? }` | DMs the owner. |
 | `PUT /api/banada/status` | `{ online, players?: [names], max?, name?, address?, version? }` | Remembers the server's state for `/server` (in memory only). |
 

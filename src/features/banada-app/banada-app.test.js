@@ -105,3 +105,30 @@ test("alerts are capped per hour", () => {
   assert.equal(allowed, 20);
   assert.equal(service.alertAllowed(t + 3600_001 + 30), true);
 });
+
+test("only members of the owner's server are members", async () => {
+  const ID = "123456789012345678";
+  const discordError = (code) => Object.assign(new Error("x"), { code });
+  const guild = (ownerId, fetch) => ({ ownerId, members: { fetch } });
+  const asked = [];
+  const mine = guild("1", async (q) => (asked.push(q), {}));
+  const other = guild("2", async () => ({}));
+  const client = (guilds, channel = null) => ({
+    guilds: { cache: new Map(guilds.map((g, i) => [i, g])) },
+    channels: { fetch: async () => channel },
+  });
+
+  assert.deepEqual(await service.member(client([other, mine]), ID, "1"), { member: true });
+  assert.deepEqual(asked, [{ user: ID, force: true }]);
+  // Being in some other server the bot is in doesn't count.
+  await assert.rejects(service.member(client([other]), ID, "1"), /which server is yours/);
+  await assert.rejects(service.member(client([mine]), "me", "1"), /isn't a Discord user/);
+
+  // The updates channel's server wins; "unknown member" is a no, trouble is no answer.
+  service.setChannel("223456789012345678", null);
+  const says = (code) => ({ guild: guild("9", async () => { throw discordError(code); }) });
+  assert.deepEqual(await service.member(client([mine], says(10007)), ID, "1"), { member: false });
+  assert.deepEqual(await service.member(client([mine], says(10013)), ID, "1"), { member: false });
+  await assert.rejects(service.member(client([mine], says(500)), ID, "1"), /didn't say/);
+  service.setChannel(null, null);
+});
