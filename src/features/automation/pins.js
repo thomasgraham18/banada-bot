@@ -11,6 +11,7 @@
  */
 const { EmbedBuilder, PermissionFlagsBits } = require("discord.js");
 const { embeds, guard, UserError } = require("../../core");
+const { canRepost } = require("../../core/visibility");
 const store = require("./db");
 
 const AUTO_ARCHIVE_AT = 50;
@@ -63,6 +64,9 @@ async function archive(channel, settings = store.pins.get(channel.guildId)) {
   if (!target?.isTextBased()) throw new UserError("The archive channel no longer exists. Set a new one with `/automation pins channel`.");
   guard.assertBotPermissions(target, [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks]);
   guard.assertBotPermissions(channel, [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory]);
+
+  if (!canRepost(channel, target))
+    throw new UserError("The archive channel can be seen by people who can't see this channel, so its pins stay put.");
 
   if (running.has(channel.id)) throw new UserError("This channel is already being archived.");
   running.add(channel.id);

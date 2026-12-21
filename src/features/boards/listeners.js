@@ -8,6 +8,7 @@
  * source message at a time, so a burst of reactions can't post it twice.
  */
 const { listeners, parse, ui } = require("../../core");
+const { canRepost } = require("../../core/visibility");
 const store = require("./db");
 const engine = require("./engine");
 
@@ -97,6 +98,14 @@ async function refresh(client, kind, partialMessage) {
     board: { channelId: board.id, nsfw: Boolean(board.nsfw) },
   });
   if (reason) return;
+  // Never carry a private channel's message somewhere more public. An existing
+  // post is checked where it actually sits, and taken down if it now leaks.
+  const target = hasPost ? await client.channels.fetch(post.board_channel_id).catch(() => null) : board;
+  if (target && !canRepost(channel, target)) {
+    if (!hasPost) return;
+    store.deletePost(guild.id, kind, message.id);
+    return deleteBoardMessage(client, post);
+  }
 
   const count = await countFor(message, settings, hasPost);
 

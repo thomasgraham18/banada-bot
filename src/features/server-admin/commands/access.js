@@ -96,7 +96,8 @@ const data = new SlashCommandBuilder()
 
 // ---------------------------------------------------------------- handlers
 
-const GATE = "Manage Channels";
+// Can switch off the filter, the honeypot and other commands, so admins only.
+const GATE = "Manage Guild";
 
 /** Removes every row (any scope) for `name` via the given lister/setter. */
 function enableEverywhere(rows, unset) {

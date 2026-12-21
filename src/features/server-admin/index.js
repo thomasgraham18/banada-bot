@@ -16,6 +16,8 @@ module.exports = {
     require("./commands/antiraid"),
     require("./commands/emoji"),
     require("./commands/sticker"),
+    require("./commands/unjail"),
+    require("./commands/unmute"),
   ],
   setup(client) {
     require("./listeners")(client);

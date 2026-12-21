@@ -99,7 +99,7 @@ test("settings helpers describe values and cover every clear choice", () => {
 test("command trees are valid and every subcommand is handled", () => {
   const feature = require("./index");
   const names = feature.commands.map((c) => c.data.name).sort();
-  assert.deepEqual(names, ["access", "antiraid", "channel", "emoji", "ignore", "invoke", "settings", "sticker"]);
+  assert.deepEqual(names, ["access", "antiraid", "channel", "emoji", "ignore", "invoke", "settings", "sticker", "unjail", "unmute"]);
   let subs = 0;
   for (const command of feature.commands) {
     assert.deepEqual(command.validate(), [], `/${command.data.name}`);
@@ -109,9 +109,9 @@ test("command trees are valid and every subcommand is handled", () => {
   // (mod = Manage Messages, admin = Manage Server); /channel has a public subcommand.
   const visibility = Object.fromEntries(feature.commands.map((c) => [c.data.name, c.data.toJSON().default_member_permissions ?? null]));
   assert.deepEqual(visibility, {
-    access: "8192", antiraid: "32", channel: null, emoji: "32", ignore: "32", invoke: "32", settings: "8192", sticker: "32",
+    access: "32", antiraid: "32", channel: null, emoji: "32", ignore: "32", invoke: "32", settings: "8192", sticker: "32", unjail: "8192", unmute: "8192",
   });
-  assert.equal(subs, 22 + 3 + 14 + 3 + 3 + 2 + 1 + 1);
+  assert.equal(subs, 22 + 3 + 14 + 3 + 3 + 2 + 1 + 1 + 1 + 1);
 });
 
 test("honeypot cache follows writes; staff + fake permission writes reach the guard", () => {

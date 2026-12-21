@@ -89,6 +89,38 @@ function validateWord(word) {
 
 // Autocomplete skips the router's gate, so check it here: filtered words must
 // not be shown to members who can't manage the filter.
+/** Punishments that need the matching Discord permission to set up or feed. */
+const HARSH = { ban: [PermissionFlagsBits.BanMembers, "Ban Members"], kick: [PermissionFlagsBits.KickMembers, "Kick Members"] };
+
+function assertMayPunish(member, punishments) {
+  for (const punishment of punishments) {
+    const [flag, name] = HARSH[punishment] ?? [];
+    if (flag && !guard.hasPermission(member, flag))
+      throw new UserError(`You need the **${name}** permission to change a filter that can ${punishment} members.`);
+  }
+}
+
+/** `punishment` plus, when it is "points", everything the ladder can do. */
+const reachable = (compiled, punishment) =>
+  punishment === "points" ? compiled.ladder.map((s) => s.punishment) : [punishment];
+
+/** Everything the `type` filter can do right now, server-wide or in any channel. */
+function outcomes(compiled, type) {
+  const channels = [undefined, ...(compiled.types.get(type)?.channels.keys() ?? [])];
+  return channels.flatMap((c) => reachable(compiled, describeSetting(compiled, type, c).punishment));
+}
+
+const assertMayTighten = (member, guildId, type) => assertMayPunish(member, outcomes(store.rules.get(guildId), type));
+
+/**
+ * For /filter set and setup: checks what the filter does now (a server-wide
+ * change also feeds channel overrides) and what it is being changed to.
+ */
+function assertMayChange(member, guildId, type, punishment) {
+  const compiled = store.rules.get(guildId);
+  assertMayPunish(member, [...outcomes(compiled, type), ...reachable(compiled, punishment)]);
+}
+
 const wordAutocomplete = (kind) => (interaction) =>
   guard.check(interaction.member, MANAGE) ? [] : store.listWords(interaction.guildId, kind);
 
@@ -165,6 +197,7 @@ const handlers = {
     async run(interaction, ctx) {
       const type = ctx.options.getString("type", true);
       const role = ctx.options.getRole("role", true);
+      assertMayTighten(ctx.member, ctx.guild.id, type);
       const { changes } = store.setExempt(ctx.guild.id, type, role.id, false);
       ensure(changes, `${role} isn't exempt from the **${type}** filter.`);
       await ctx.success(`${role} is no longer exempt from the **${type}** filter.${await syncLine(ctx.guild, type)}`);
@@ -190,6 +223,7 @@ const handlers = {
     async run(interaction, ctx) {
       const word = cleanWord(ctx.options.getString("word", true));
       validateWord(word);
+      assertMayTighten(ctx.member, ctx.guild.id, "words");
       ensure(store.countWords(ctx.guild.id, "block") < LIMITS.words, `You can filter at most ${LIMITS.words} words (AutoMod's limit).`);
       const { changes } = store.addWord(ctx.guild.id, "block", word, ctx.user.id);
       ensure(changes, `||${word}|| is already filtered.`);
@@ -243,6 +277,7 @@ const handlers = {
     defer: "ephemeral",
     async run(interaction, ctx) {
       const word = cleanWord(ctx.options.getString("word", true));
+      assertMayTighten(ctx.member, ctx.guild.id, "words");
       const { changes } = store.removeWord(ctx.guild.id, "allow", word);
       ensure(changes, `\`${word}\` isn't on the allow list.`);
       await ctx.success(`\`${word}\` is no longer allowed.${await syncLine(ctx.guild, "words")}`);
@@ -255,6 +290,7 @@ const handlers = {
       const pattern = ctx.options.getString("pattern", true).trim();
       const add = ctx.options.getBoolean("setting", true);
       if (add) {
+        assertMayTighten(ctx.member, ctx.guild.id, "words");
         const problem = regexProblem(pattern);
         if (problem) throw new UserError(problem);
         ensure(store.countWords(ctx.guild.id, "regex") < LIMITS.regex, `You can have at most ${LIMITS.regex} regex patterns (AutoMod's limit).`);
@@ -321,6 +357,7 @@ const handlers = {
     async run(interaction, ctx) {
       const input = ctx.options.getString("url", true);
       const host = parseHost(input) ?? input.trim().toLowerCase();
+      assertMayTighten(ctx.member, ctx.guild.id, "links");
       const { changes } = store.setUrl(ctx.guild.id, host, false);
       ensure(changes, `\`${host}\` isn't whitelisted.`);
       await ctx.success(`Removed \`${host}\` from the links whitelist.`);
@@ -343,6 +380,7 @@ const handlers = {
     gate: MANAGE,
     async run(interaction, ctx) {
       const limit = ctx.options.getInteger("points", true);
+      assertMayPunish(ctx.member, store.rules.get(ctx.guild.id).ladder.map((s) => s.punishment));
       store.setPointsLimit(ctx.guild.id, limit || null);
       await ctx.success(limit ? `Members can now build up at most **${limit}** filter points.` : "Removed the points limit.");
     },
@@ -357,6 +395,8 @@ const handlers = {
       ctx.target = submit;
       const values = points.parsePointValues(submit.fields.getTextInputValue("values"));
       const ladder = points.parseLadder(submit.fields.getTextInputValue("ladder"));
+      // Point values feed the old ladder as much as the new one.
+      assertMayPunish(ctx.member, [...store.rules.get(ctx.guild.id).ladder, ...ladder].map((s) => s.punishment));
       store.savePointsSetup(ctx.guild.id, values, ladder);
       const unused = !MESSAGE_TYPES.some((t) => describeSetting(store.rules.get(ctx.guild.id), t).punishment === "points");
       await ctx.success(
@@ -465,6 +505,10 @@ const handlers = {
       const threshold = checkThreshold(type, thresholdText ? Number(thresholdText) : null);
       const durationText = type === "names" ? "" : submit.fields.getTextInputValue("duration").trim();
       const durationMs = parsePunishDuration(durationText, punishment);
+      // Only plainly switching it off skips the check.
+      const changed = (punishment && punishment !== current.punishment) ||
+        (threshold !== null && threshold !== current.threshold) || (durationMs && durationMs !== current.durationMs);
+      if (type !== "names" && (enabled || changed)) assertMayChange(ctx.member, ctx.guild.id, type, punishment ?? current.punishment);
       store.setSetting(ctx.guild.id, type, "", { enabled, threshold, punishment, durationMs });
       const s = describeSetting(store.rules.get(ctx.guild.id), type);
       await ctx.success(`**${type}** filter: ${formatSetting(type, s)}${await syncLine(ctx.guild, type)}`);
@@ -481,6 +525,9 @@ const handlers = {
       ensure(!(type === "names" && punishment), "The names filter renames members; it doesn't take a punishment.");
       const before = describeSetting(store.rules.get(ctx.guild.id), type, channel?.id);
       const durationMs = parsePunishDuration(ctx.options.getString("duration"), punishment ?? before.punishment);
+      // Switching a filter off is fine for anyone who can manage it.
+      if (type !== "names" && (enabled || punishment || threshold || durationMs))
+        assertMayChange(ctx.member, ctx.guild.id, type, punishment ?? before.punishment);
 
       store.setSetting(ctx.guild.id, type, channel?.id ?? "", { enabled, threshold, punishment, durationMs });
       const s = describeSetting(store.rules.get(ctx.guild.id), type, channel?.id);
@@ -502,6 +549,7 @@ const handlers = {
     async run(interaction, ctx) {
       const type = ctx.options.getString("type", true);
       const channel = ctx.options.getChannel("channel");
+      assertMayTighten(ctx.member, ctx.guild.id, type);
       const overrides = store.rules.get(ctx.guild.id).types.get(type)?.channels;
       ensure(overrides?.size && (!channel || overrides.has(channel.id)),
         channel ? `The **${type}** filter has no settings for ${channel}.` : `The **${type}** filter has no per-channel settings.`);

@@ -18,7 +18,7 @@ const scheduler = require("./scheduler");
 const script = require("./script");
 const { logAction } = require("./log");
 const { formatDuration } = require("./parse");
-const { botCanManageRole } = require("./guard");
+const { botCanManageRole, DANGEROUS } = require("./guard");
 
 const { KEYS } = config;
 const MAX_TIMEOUT_MS = 28 * 86400e3;
@@ -54,20 +54,41 @@ async function sendInvoke(guild, user, kind, vars, channel) {
 }
 
 async function applyRole(member, key, add) {
-  const roleId = config.get(member.guild.id, key);
-  const role = roleId && member.guild.roles.cache.get(roleId);
-  if (!role) throw new Error(`no ${key.replace(/_/g, " ")} is set (see /settings)`);
-  if (!botCanManageRole(member.guild, role)) throw new Error(`I can't manage ${role.name}`);
-  if (add) await member.roles.add(role, "Punishment");
-  else await member.roles.remove(role, "Punishment reversed");
+  const role = usableRole(member.guild, key);
+  // Both return the member with the change applied; member.roles.cache itself lags behind.
+  if (add) return member.roles.add(role, "Punishment");
+  return member.roles.remove(role, "Punishment reversed");
 }
+
+/** The configured role for `key`, or an error saying why it can't be used. */
+function usableRole(guild, key) {
+  const roleId = config.get(guild.id, key);
+  const role = roleId && guild.roles.cache.get(roleId);
+  if (!role) throw new Error(`no ${key.replace(/_/g, " ")} is set (see /settings)`);
+  if (!botCanManageRole(guild, role)) throw new Error(`I can't manage ${role.name}`);
+  return role;
+}
+
+const savedRoles = (guildId, userId) => {
+  const row = db.get("SELECT role_ids FROM jail_saved_roles WHERE guild_id = ? AND user_id = ?", guildId, userId);
+  return row ? JSON.parse(row.role_ids) : [];
+};
 
 async function jail(member, add) {
   const guild = member.guild;
   if (add) {
+    // Check the jail role first: stripping roles and then failing would leave them with nothing.
+    const jailRole = usableRole(guild, KEYS.JAIL_ROLE);
     if (config.get(guild.id, KEYS.JAIL_STRIP_ROLES, false)) {
-      const removable = member.roles.cache.filter((r) => r.id !== guild.id && botCanManageRole(guild, r) && r.id !== config.get(guild.id, KEYS.JAIL_ROLE));
-      db.run("INSERT OR REPLACE INTO jail_saved_roles (guild_id, user_id, role_ids) VALUES (?, ?, ?)", guild.id, member.id, JSON.stringify([...removable.keys()]));
+      const removable = member.roles.cache.filter((r) => r.id !== guild.id && botCanManageRole(guild, r) && r.id !== jailRole.id);
+      // Jailing someone twice must add to what's saved, never replace it.
+      let saved = savedRoles(guild.id, member.id);
+      // Roles back but no jail role means staff released them by hand. Don't let
+      // that old list hand back moderator powers they may have lost since.
+      if (removable.size && !member.roles.cache.has(jailRole.id))
+        saved = saved.filter((id) => !DANGEROUS.some((flag) => guild.roles.cache.get(id)?.permissions?.has(flag)));
+      const keep = new Set([...saved, ...removable.keys()]);
+      db.run("INSERT OR REPLACE INTO jail_saved_roles (guild_id, user_id, role_ids) VALUES (?, ?, ?)", guild.id, member.id, JSON.stringify([...keep]));
       await member.roles.remove([...removable.keys()], "Jailed").catch(() => {});
     }
     await applyRole(member, KEYS.JAIL_ROLE, true);
@@ -76,13 +97,11 @@ async function jail(member, add) {
     const channel = channelId && guild.channels.cache.get(channelId);
     if (channel && message) await script.send(channel, message, { member, guild }).catch(() => {});
   } else {
-    await applyRole(member, KEYS.JAIL_ROLE, false);
-    const saved = db.get("SELECT role_ids FROM jail_saved_roles WHERE guild_id = ? AND user_id = ?", guild.id, member.id);
-    if (saved) {
-      const ids = JSON.parse(saved.role_ids).filter((id) => guild.roles.cache.has(id));
-      if (ids.length) await member.roles.add(ids, "Unjailed").catch(() => {});
-      db.run("DELETE FROM jail_saved_roles WHERE guild_id = ? AND user_id = ?", guild.id, member.id);
-    }
+    const released = await applyRole(member, KEYS.JAIL_ROLE, false);
+    const ids = savedRoles(guild.id, member.id).filter((id) => botCanManageRole(guild, guild.roles.cache.get(id)));
+    // Keep the saved list if this fails, so unjailing can be tried again.
+    if (ids.length) await released.roles.add(ids, "Unjailed");
+    db.run("DELETE FROM jail_saved_roles WHERE guild_id = ? AND user_id = ?", guild.id, member.id);
   }
 }
 

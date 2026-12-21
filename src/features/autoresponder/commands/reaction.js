@@ -222,6 +222,7 @@ async function nsrBypass(interaction, ctx) {
 async function nsrPunishment(interaction, ctx) {
   const punishment = interaction.options.getString("punishment", true);
   ensure(PUNISHMENTS.includes(punishment), "Unknown punishment.");
+  ensure(punishment !== "kick" || guard.hasPermission(interaction.member, P.KickMembers), "You need the **Kick Members** permission to choose that.");
   store.setNoSelfReact(interaction.guildId, { punishment });
   let note = "";
   if (punishment === "rmute" && !config.get(interaction.guildId, config.KEYS.RMUTED_ROLE))

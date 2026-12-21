@@ -191,3 +191,27 @@ test("db writes invalidate the cache and copyChannel duplicates overrides", () =
   store.savePoints(g, "U", 4);
   assert.equal(store.getPointsRow(g, "U").points, 4);
 });
+
+test("changing a filter that can ban needs Ban Members", async () => {
+  const command = require("./commands/filter");
+  const { PermissionFlagsBits: P } = require("discord.js");
+  const rows = require("./db");
+  const g = "300000000000000001";
+  const run = async (perms, handler, options) => {
+    let error = null;
+    const member = { id: "m", guild: { id: g, ownerId: "o" }, permissions: { has: (f) => perms.includes(f) }, roles: { cache: new Map() } };
+    const ctx = { guild: { id: g }, member, user: member, options, success: async () => {} };
+    await command.handlers[handler].run({ guildId: g, member }, ctx).catch((e) => (error = e));
+    return error;
+  };
+  const options = (values) => ({ getString: (k) => values[k] ?? null, getBoolean: () => true, getChannel: () => null, getInteger: () => null });
+
+  rows.setSetting(g, "words", "", { enabled: false, punishment: "ban" });
+  assert.match((await run([P.ManageChannels], "word add", options({ word: "cat" }))).message, /Ban Members/);
+  assert.equal(rows.countWords(g, "block"), 0);
+  assert.equal(await run([P.ManageChannels, P.BanMembers], "word add", options({ word: "cat" })), null);
+  assert.match((await run([P.ManageChannels], "set", options({ type: "caps", punishment: "ban" }))).message, /Ban Members/);
+  // A ban set for one channel also guards server-wide changes.
+  rows.setSetting(g, "caps", "c1", { enabled: true, punishment: "ban" });
+  assert.match((await run([P.ManageChannels], "set", options({ type: "caps" }))).message, /Ban Members/);
+});

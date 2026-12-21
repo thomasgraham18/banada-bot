@@ -21,7 +21,7 @@ in Discord even when Banada is closed.
 ## Set up
 1. Update and restart the bot: `docker compose up -d --build`, then `npm run deploy` once
    (from `src`) so Discord learns `/server` and `/banada-updates`.
-2. In Discord: `/banada-updates channel:#updates` (optionally `ping:@Role`). Needs Manage Server.
+2. In Discord: `/banada-updates channel:#updates` (optionally `ping:@Role`). Only the bot owner (OWNER_ID) can run it.
    Run it with no channel to turn the posts off.
 3. Copy the **Banada link token** from the bot's startup log (`docker compose logs banadabot`),
    or set your own as `BANADA_TOKEN` in `config.json`.
