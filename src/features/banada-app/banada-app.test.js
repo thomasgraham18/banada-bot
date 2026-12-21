@@ -134,3 +134,13 @@ test("only members of the owner's server are members", async () => {
   await assert.rejects(service.member(client([mine], says(500)), ID, "1"), /didn't say/);
   service.setChannel(null, null);
 });
+
+test("a new Banada is announced as the app, not as a pack", () => {
+  const a = service.parseAnnouncement({ pack: "Banada", version: "0.21.0", kind: "app", notes: "- A shorter sidebar." });
+  assert.equal(a.kind, "app");
+  const embed = service.announcementEmbed(a, "22D3EE").toJSON();
+  assert.equal(embed.title, "🎉 Banada 0.21.0 is out");
+  assert.match(embed.description, /A shorter sidebar/);
+  assert.match(embed.description, /offers the new version/);
+  assert.doesNotMatch(embed.description, /press \*\*Update\*\*/);
+});

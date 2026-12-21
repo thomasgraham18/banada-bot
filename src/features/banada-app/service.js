@@ -80,19 +80,21 @@ function parseAnnouncement(body) {
     pack,
     version: text(body?.version, 40),
     notes: text(body?.notes, 3500),
-    kind: ["mods", "files", "minecraft"].includes(body?.kind) ? body.kind : "mods",
+    kind: ["mods", "files", "minecraft", "app"].includes(body?.kind) ? body.kind : "mods",
     game: text(body?.game, 100),
     test: body?.test === true,
   };
 }
 
-const KIND_ICON = { minecraft: "⛏️", mods: "🧩", files: "📁" };
+const KIND_ICON = { minecraft: "⛏️", mods: "🧩", files: "📁", app: "🎉" };
+// The app itself offers its own update; a pack has an Update button.
+const HOW_TO_GET = { app: "Open **Banada** and it offers the new version." };
 
 function announcementEmbed(a, colour) {
   const title = `${KIND_ICON[a.kind]} ${a.pack}${a.version ? ` ${a.version}` : ""} is out`;
   const lines = [];
   if (a.notes) lines.push(a.notes);
-  lines.push(a.notes ? "" : null, "Open **Banada** and press **Update** to get it.");
+  lines.push(a.notes ? "" : null, HOW_TO_GET[a.kind] ?? "Open **Banada** and press **Update** to get it.");
   return new EmbedBuilder()
     .setTitle(a.test ? `Test: ${title}` : title)
     .setDescription(lines.filter((l) => l !== null).join("\n"))
