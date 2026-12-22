@@ -343,6 +343,7 @@ const routes = [
   ["POST", /^\/api\/banada\/alert$/, ({ client, body }) => asUserError(() => banada.alert(client, body, config.OWNER_ID))],
   ["PUT", /^\/api\/banada\/status$/, ({ body }) => banada.setStatus(body)],
   ["GET", /^\/api\/banada\/member\/(\d{5,25})$/, ({ client, params }) => asUserError(() => banada.member(client, params[0], config.OWNER_ID))],
+  ["GET", /^\/api\/banada\/members$/, ({ client }) => asUserError(() => banada.members(client, config.OWNER_ID))],
   ["GET", /^\/api\/banada\/roles$/, ({ client }) => asUserError(() => banada.roles(client, config.OWNER_ID))],
   ["PUT", /^\/api\/banada\/waiting$/, ({ client, body }) => asUserError(() => banadaHelper.putWaiting(client, body))],
   ["GET", /^\/api\/banada\/asks$/, ({ client }) => banadaHelper.getAsk(client)],

@@ -315,6 +315,31 @@ async function member(client, userId, ownerId) {
   }
 }
 
+/**
+ * The people in the owner's server, bots left out, for Banada Admin's list of
+ * who is and isn't on Banada. `joined`: when they joined, in seconds.
+ */
+async function members(client, ownerId) {
+  const guild = await homeGuild(client, ownerId);
+  let all;
+  try {
+    all = await guild.members.fetch(); // needs the GuildMembers intent
+  } catch {
+    // Discord only hands out the whole list every so often: what the bot
+    // already holds will do, if that is everyone.
+    all = guild.members.cache;
+    if (all.size < guild.memberCount) throw new Error("Discord didn't say who is in the server. Try again in a minute.");
+  }
+  return [...all.values()]
+    .filter((m) => !m.user.bot)
+    .map((m) => ({
+      id: m.id,
+      username: m.user.username,
+      name: m.displayName,
+      joined: m.joinedTimestamp ? Math.floor(m.joinedTimestamp / 1000) : 0,
+    }));
+}
+
 // The packages that can give a member a role for something they do themselves.
 const SELF_ASSIGN = ["autorole", "levels", "autoresponder", "voicemaster", "boosterrole"];
 
@@ -527,6 +552,7 @@ module.exports = {
   night,
   homeGuild,
   member,
+  members,
   roles,
   selfAssignRoles,
   parsePlay,
