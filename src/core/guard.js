@@ -192,7 +192,21 @@ function authorizeClassic(member, path, defaultPermissions) {
   return levels.memberLevel(member) < level ? levels.tooLow(level) : null;
 }
 
+/*
+ * Give discord.js a list of roles and it rewrites the member's whole role list
+ * from its cache, which can undo a change made a moment earlier. One role per
+ * call only touches that role.
+ */
+async function addRoles(member, ids, reason) {
+  for (const id of ids) await member.roles.add(id, reason);
+}
+async function removeRoles(member, ids, reason) {
+  for (const id of ids) await member.roles.remove(id, reason);
+}
+
 module.exports = {
+  addRoles,
+  removeRoles,
   authorize,
   authorizeClassic,
   levels,

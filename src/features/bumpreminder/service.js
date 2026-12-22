@@ -15,6 +15,10 @@ const store = require("./db");
 const logic = require("./logic");
 
 const KIND = "bumpreminder:remind";
+const UNKNOWN_CHANNEL = 10003;
+// A failed unlock is retried every few minutes for about half a day.
+const UNLOCK_RETRY_MS = 5 * 60e3;
+const MAX_UNLOCK_TRIES = 144;
 
 /** The two permissions autolock denies to @everyone. */
 const LOCK_FLAGS = { SendMessages: P.SendMessages, UseApplicationCommands: P.UseApplicationCommands };
@@ -84,19 +88,41 @@ async function handleBump(client, message, { bumperId }) {
   scheduler.schedule(KIND, nextBumpAt, { channelId: message.channelId, restore }, { guildId, key: guildId });
 }
 
-/** Scheduler handler: unlock, then post the reminder. */
+/**
+ * Scheduler handler: unlock, then post the reminder. A failed unlock doesn't
+ * hold the reminder back: it goes out once, and only the unlock is retried.
+ */
 async function remind(job, client) {
   const guildId = job.guild_id;
-  const settings = store.get(guildId);
-  const { restore, channelId } = job.payload ?? {};
+  const { restore, channelId, reminded } = job.payload ?? {};
+  let retryAt;
 
   // Unlock the channel the lock was applied to, even if the feature was
   // switched off or moved since.
   if (restore) {
-    const locked = await fetchChannel(client, channelId);
-    if (locked) await unlock(locked, restore).catch((err) => console.warn(`[bumpreminder] unlock failed in ${guildId}: ${err.message}`));
+    try {
+      const locked = await client.channels.fetch(channelId);
+      if (locked) await unlock(locked, restore);
+    } catch (err) {
+      const tries = (job.payload.unlockTries ?? 0) + 1;
+      console.warn(`[bumpreminder] unlock failed in ${guildId} (attempt ${tries}): ${err.message}`);
+      // Keep the job, and with it the permissions to restore.
+      if (err.code !== UNKNOWN_CHANNEL && tries < MAX_UNLOCK_TRIES) {
+        job.payload.unlockTries = tries;
+        retryAt = Date.now() + UNLOCK_RETRY_MS;
+      }
+    }
   }
 
+  if (!reminded) {
+    job.payload.reminded = true;
+    await post(client, guildId, Boolean(restore));
+  }
+  return retryAt;
+}
+
+async function post(client, guildId, justUnlocked) {
+  const settings = store.get(guildId);
   if (!settings.enabled || !settings.channel_id) return;
   const channel = await fetchChannel(client, settings.channel_id);
   if (!channel) return;
@@ -118,7 +144,11 @@ async function remind(job, client) {
     console.warn(`[bumpreminder] reminder in ${guildId} failed to render: ${err.message}`);
     return;
   }
-  await ui.safeSend(channel, logic.withPing(payload, settings.pingable, settings.last_bumper_id));
+  const message = logic.withPing(payload, settings.pingable, settings.last_bumper_id);
+  // Straight after unlocking, the cached permissions can still say "locked",
+  // which safeSend would trust. Just try to send.
+  if (justUnlocked) await channel.send(message).catch((err) => console.warn(`[bumpreminder] reminder in ${guildId} failed: ${err.message}`));
+  else await ui.safeSend(channel, message);
 }
 
 scheduler.define(KIND, remind);

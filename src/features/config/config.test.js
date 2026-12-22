@@ -82,7 +82,8 @@ test("image source: exactly one of url / attachment", () => {
   assert.throws(() => lib.pickImageSource("https://x/a.png", { url: "y" }), UserError);
   assert.throws(() => lib.pickImageSource("not a url", null), UserError);
   assert.throws(() => lib.pickImageSource(null, { url: "y", contentType: "text/plain" }), UserError);
-  assert.equal(lib.pickImageSource("https://x/a.png?v=1", null).name, "a.png");
+  assert.throws(() => lib.pickImageSource("https://x/a.png", null), UserError);
+  assert.equal(lib.pickImageSource("https://cdn.discordapp.com/a.png?v=1", null).name, "a.png");
 });
 
 test("aliases: shortcut validation, target paths and option nesting", () => {

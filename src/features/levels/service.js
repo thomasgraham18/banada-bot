@@ -18,8 +18,8 @@ async function applyLevelRoles(member, level, settings = store.settings.get(memb
   const manageable = (id) => guard.botCanManageRole(guild, guild.roles.cache.get(id));
   const added = plan.add.filter(manageable);
   const removed = plan.remove.filter(manageable);
-  if (added.length) await member.roles.add(added, reason);
-  if (removed.length) await member.roles.remove(removed, reason);
+  await guard.addRoles(member, added, reason);
+  await guard.removeRoles(member, removed, reason);
   return { added, removed };
 }
 

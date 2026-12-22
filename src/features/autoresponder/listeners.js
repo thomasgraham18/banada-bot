@@ -89,8 +89,8 @@ async function applyRoles(member, entry) {
   const add = entry.addRoles.filter((id) => !member.roles.cache.has(id) && usable(id));
   const remove = entry.removeRoles.filter((id) => member.roles.cache.has(id) && usable(id));
   const reason = `Autoresponder "${entry.trigger}"`.slice(0, 500);
-  if (add.length) await member.roles.add(add, reason).catch((err) => console.warn(`[autoresponder] role add: ${err.message}`));
-  if (remove.length) await member.roles.remove(remove, reason).catch((err) => console.warn(`[autoresponder] role remove: ${err.message}`));
+  await guard.addRoles(member, add, reason).catch((err) => console.warn(`[autoresponder] role add: ${err.message}`));
+  await guard.removeRoles(member, remove, reason).catch((err) => console.warn(`[autoresponder] role remove: ${err.message}`));
 }
 
 /** Sends the autoresponder's script, as a reply or a plain message. */

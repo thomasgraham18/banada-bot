@@ -127,7 +127,10 @@ async function cancel(client, gw) {
 /** Still in the server, not a bot, and still meets the requirements. */
 function eligibility(guild, gw) {
   return async (userId) => {
-    const member = await guild.members.fetch(userId).catch(() => null);
+    const member = await guild.members.fetch(userId).catch((err) => {
+      if (err.code === 10007 || err.code === 10013) return null; // left the server, or no such account
+      throw err; // a Discord hiccup must not disqualify anyone
+    });
     if (!member || member.user.bot) return false;
     const level = await levelFor(gw, guild.id, userId);
     return logic.checkRequirements(gw, member, { level }).length === 0;
@@ -155,7 +158,7 @@ async function announce(client, gw, guild, winners, { reroll = false } = {}) {
   if (roles.length)
     for (const userId of winners) {
       const member = await guild.members.fetch(userId).catch(() => null);
-      await member?.roles.add(roles, `Won giveaway #${gw.id}`).catch((err) => console.warn(`[giveaways] award roles: ${err.message}`));
+      if (member) await guard.addRoles(member, roles.map((r) => r.id), `Won giveaway #${gw.id}`).catch((err) => console.warn(`[giveaways] award roles: ${err.message}`));
     }
 
   // 3. DM the hosts the winners (and, when winners are hidden, the winners themselves).
@@ -175,7 +178,6 @@ async function announce(client, gw, guild, winners, { reroll = false } = {}) {
  * already ended / gone.
  */
 async function end(client, id) {
-  scheduler.cancel(END_KIND, String(id)); // early end: drop the pending job
   const gw = store.get(id);
   if (!gw || gw.ended || gw.cancelled) return null;
 
@@ -190,6 +192,8 @@ async function end(client, id) {
     store.addWinners(id, winners);
     return true;
   });
+  // Only now: if picking failed, the job is still there to try again.
+  scheduler.cancel(END_KIND, String(id));
   if (!first) return null;
   if (!guild) return winners;
 
@@ -219,7 +223,15 @@ async function reroll(client, gw, count) {
 // ---------------------------------------------------------------- scheduler + buttons
 
 scheduler.define(END_KIND, async (job, client) => {
-  await end(client, Number(job.payload?.id ?? job.key));
+  try {
+    await end(client, Number(job.payload?.id ?? job.key));
+  } catch (err) {
+    const tries = (job.payload.tries ?? 0) + 1;
+    console.warn(`[giveaways] could not end #${job.key} (attempt ${tries}): ${err.message}`);
+    if (tries >= 100) return; // over eight hours; /giveaways end still works
+    job.payload.tries = tries;
+    return Date.now() + 5 * 60e3;
+  }
 });
 
 const ephemeral = (client, embed, extra = {}) => ({ embeds: [embed], flags: MessageFlags.Ephemeral, ...extra });

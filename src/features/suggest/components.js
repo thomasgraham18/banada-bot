@@ -25,6 +25,9 @@ async function onVote(interaction, direction, id) {
     await interaction.followUp({ content: `Your vote on #${id} was removed.`, flags: MessageFlags.Ephemeral }).catch(() => {});
 }
 
+// Suggestions being approved or denied right now, so a double-click can't publish twice.
+const reviewing = new Set();
+
 async function onReview(interaction, action, id) {
   const reason = guard.check(interaction.member, "Staff Only");
   if (reason) throw new UserError(reason);
@@ -36,6 +39,17 @@ async function onReview(interaction, action, id) {
     throw new UserError(`Suggestion #${id} was already reviewed (now **${render.statusLabel(row.status)}**).`);
   }
 
+  const key = `${interaction.guildId}:${id}`;
+  if (reviewing.has(key)) throw new UserError(`Suggestion #${id} is already being reviewed.`);
+  reviewing.add(key);
+  try {
+    await review(interaction, action, row, id);
+  } finally {
+    reviewing.delete(key);
+  }
+}
+
+async function review(interaction, action, row, id) {
   // Publishing can take a moment (send + thread), so acknowledge first.
   await interaction.deferUpdate();
   const guild = interaction.guild;

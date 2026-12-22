@@ -73,10 +73,12 @@ async function checkMessage(message, { edited = false } = {}) {
 
   const channelIds = channelIdsOf(message.channel);
   const roles = [...member.roles.cache.keys()];
+  // A forwarded message carries its text and files in a snapshot, not in itself.
+  const parts = [message, ...(message.messageSnapshots?.values() ?? [])];
   const input = {
-    content: message.content ?? "",
-    attachments: message.attachments?.size ?? 0,
-    stickers: message.stickers?.size ?? 0,
+    content: parts.map((p) => p.content).filter(Boolean).join("\n"),
+    attachments: parts.reduce((n, p) => n + (p.attachments?.size ?? 0), 0),
+    stickers: parts.reduce((n, p) => n + (p.stickers?.size ?? 0), 0),
     userKey: `${message.guildId}:${message.author.id}`,
     channelId: message.channelId,
     messageId: message.id,

@@ -19,6 +19,8 @@ const store = require("../db");
 const br = require("../roles");
 const { dominantColour, decodePng, randomColour, cleanRoleName } = require("../colour");
 
+const { isDiscordImageLink } = require("../../../utils/discordLinks");
+
 const limitText = (n) => (n == null ? "no limit" : `**${n}**`);
 
 /** Shared reply after the role was created / recoloured. */
@@ -311,7 +313,10 @@ module.exports = defineCommand({
         br.assertBotCanEdit(ctx.guild, role);
         const value = interaction.options.getString("url").trim();
         let edit;
-        if (/^https?:\/\/\S+$/i.test(value)) edit = { icon: value, unicodeEmoji: null };
+        if (/^https?:\/\/\S+$/i.test(value)) {
+          ensure(isDiscordImageLink(value), "Use a Discord image link: upload the picture in any channel, copy its link and paste it here.");
+          edit = { icon: value, unicodeEmoji: null };
+        }
         else {
           let emoji;
           try {

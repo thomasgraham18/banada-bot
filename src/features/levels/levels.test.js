@@ -152,8 +152,8 @@ function fakeWorld(guildId, memberRoleIds) {
     id: "m1", guild, user: { id: "m1", username: "m", bot: false, displayAvatarURL: () => "" }, displayName: "M",
     roles: {
       cache: held,
-      add: async (ids) => { calls.add.push(...ids); ids.forEach((id) => held.set(id, guildRoles.get(id))); },
-      remove: async (ids) => { calls.remove.push(...ids); ids.forEach((id) => held.delete(id)); },
+      add: async (id) => { calls.add.push(id); held.set(id, guildRoles.get(id)); },
+      remove: async (id) => { calls.remove.push(id); held.delete(id); },
     },
   };
   const channel = { id: "chan", name: "chat", parentId: null, isTextBased: () => true, send: async (p) => calls.sent.push(p) };

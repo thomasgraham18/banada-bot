@@ -99,7 +99,7 @@ async function dropOtherGroupRoles(guild, member, s, group, keepRoleId) {
     const held = [...map].filter(([, roleId]) => roleId !== keepRoleId && member.roles.cache.has(roleId));
     if (!held.length) continue;
     const roles = held.map(([, id]) => guild.roles.cache.get(id)).filter((r) => guard.botCanManageRole(guild, r));
-    if (roles.length) await member.roles.remove(roles, "Reaction role swapped");
+    await guard.removeRoles(member, roles.map((r) => r.id), "Reaction role swapped");
     for (const [, id] of held) store.reaction.forget(guild.id, member.id, id);
 
     const channel = guild.channels.cache.get(s.channels.get(messageId));

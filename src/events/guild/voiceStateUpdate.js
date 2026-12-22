@@ -15,14 +15,14 @@ const emptyTimers = new Map();
 module.exports = async (client, oldState, newState) => {
   const guild = newState.guild;
   const me = guild.members.me;
-  const queue = client.distube.getQueue(guild.id);
-  if (!queue || !me) return;
+  if (!me) return;
 
   // The bot was disconnected from voice: clean up the queue.
   if (!me.voice.channelId) {
-    client.distube.voices.leave(guild);
+    if (client.distube.getQueue(guild.id)) client.distube.voices.leave(guild);
     return;
   }
+  // From here on the queue may already be finished, with the bot still in the channel.
 
   // Joined a stage channel as audience: try to become a speaker.
   if (
@@ -56,7 +56,7 @@ module.exports = async (client, oldState, newState) => {
     setTimeout(() => {
       emptyTimers.delete(guild.id);
       // Re-check: someone may have joined while we were waiting.
-      if (humansInChannel() === 0 && client.distube.getQueue(guild.id)) {
+      if (humansInChannel() === 0 && guild.members.me?.voice.channelId) {
         client.distube.voices.leave(guild);
       }
     }, client.leaveOnEmptyTime)

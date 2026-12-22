@@ -57,10 +57,8 @@ async function applyRoles(member, { add = [], remove = [] }, reason) {
     removed: remove.filter(ok),
     skipped: [...add, ...remove].filter((id) => !ok(id)),
   };
-  // roles.set() would be one call, but would also have to carry every other
-  // role; add/remove only touch the roles we mean to change.
-  if (result.added.length) await member.roles.add(result.added, reason);
-  if (result.removed.length) await member.roles.remove(result.removed, reason);
+  await guard.addRoles(member, result.added, reason);
+  await guard.removeRoles(member, result.removed, reason);
   return result;
 }
 

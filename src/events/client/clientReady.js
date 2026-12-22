@@ -24,4 +24,6 @@ module.exports = async (client) => {
   if (synced) console.log(`${blue("[INFO]")} Reaction-role menus from the web panel: ${magenta(synced)} synced to /autorole.`);
 
   schedule.restart(client, { postCommandList: true });
+
+  require("../../core/backup").start();
 };

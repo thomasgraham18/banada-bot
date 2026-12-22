@@ -18,11 +18,18 @@ const scheduler = require("./scheduler");
 const script = require("./script");
 const { logAction } = require("./log");
 const { formatDuration } = require("./parse");
-const { botCanManageRole, DANGEROUS } = require("./guard");
+const { botCanManageRole, addRoles, DANGEROUS } = require("./guard");
 
 const { KEYS } = config;
 const MAX_TIMEOUT_MS = 28 * 86400e3;
 const DEFAULT_TIMEOUT_MS = 10 * 60e3;
+// A reversal that fails (Discord down, role setting broken) is tried again,
+// at most an hour apart, for a week.
+const MAX_RETRY_DELAY_MS = 60 * 60e3;
+const GIVE_UP_AFTER_MS = 7 * 86400e3;
+const UNKNOWN_MEMBER = 10007;
+const UNKNOWN_USER = 10013;
+const UNKNOWN_BAN = 10026;
 
 const ROLE_KINDS = { mute: KEYS.MUTED_ROLE, imute: KEYS.IMUTED_ROLE, rmute: KEYS.RMUTED_ROLE };
 const REVERSALS = { mute: "unmute", imute: "unimute", rmute: "unrmute", jail: "unjail", timeout: "untimeout", ban: "unban" };
@@ -74,6 +81,13 @@ const savedRoles = (guildId, userId) => {
   return row ? JSON.parse(row.role_ids) : [];
 };
 
+/** A mute lifted during a jail must not come back when the jail ends. */
+function forgetSavedRole(guildId, userId, roleId) {
+  const saved = savedRoles(guildId, userId);
+  if (saved.includes(roleId))
+    db.run("UPDATE jail_saved_roles SET role_ids = ? WHERE guild_id = ? AND user_id = ?", JSON.stringify(saved.filter((id) => id !== roleId)), guildId, userId);
+}
+
 async function jail(member, add) {
   const guild = member.guild;
   if (add) {
@@ -100,7 +114,7 @@ async function jail(member, add) {
     const released = await applyRole(member, KEYS.JAIL_ROLE, false);
     const ids = savedRoles(guild.id, member.id).filter((id) => botCanManageRole(guild, guild.roles.cache.get(id)));
     // Keep the saved list if this fails, so unjailing can be tried again.
-    if (ids.length) await released.roles.add(ids, "Unjailed");
+    await addRoles(released, ids, "Unjailed");
     db.run("DELETE FROM jail_saved_roles WHERE guild_id = ? AND user_id = ?", guild.id, member.id);
   }
 }
@@ -141,6 +155,7 @@ async function punish(target, kind, options = {}) {
         break;
       case "unmute": case "unimute": case "unrmute":
         await applyRole(member, ROLE_KINDS[kind.slice(2)], false);
+        forgetSavedRole(guild.id, user.id, config.get(guild.id, ROLE_KINDS[kind.slice(2)]));
         break;
       case "jail":
         await jail(member, true);
@@ -163,13 +178,16 @@ async function punish(target, kind, options = {}) {
     }
   } catch (err) {
     console.warn(`[punish] ${kind} ${user.tag} in ${guild.name}: ${err.message}`);
-    return { ok: false, case: null, error: err.message };
+    return { ok: false, case: null, error: err.message, code: err.code };
   }
 
   // Timed role punishments / bans reverse themselves through the scheduler.
   const reversal = REVERSALS[kind];
   if (reversal && kind !== "timeout") {
-    if (duration) scheduler.schedule("core:unpunish", Date.now() + duration, { guildId: guild.id, userId: user.id, kind: reversal }, { guildId: guild.id, key: `${guild.id}:${user.id}:${kind}` });
+    const key = `${guild.id}:${user.id}:${kind}`;
+    if (duration) scheduler.schedule("core:unpunish", Date.now() + duration, { guildId: guild.id, userId: user.id, kind: reversal }, { guildId: guild.id, key });
+    // Permanent now: an older timed one must not end it.
+    else scheduler.cancel("core:unpunish", key);
   }
   if (kind.startsWith("un")) scheduler.cancel("core:unpunish", `${guild.id}:${user.id}:${kind.replace(/^un/, "")}`);
 
@@ -194,17 +212,37 @@ async function punish(target, kind, options = {}) {
   return { ok: true, case: caseId };
 }
 
-scheduler.define("core:unpunish", async (job, client) => {
-  const { guildId, userId, kind } = job.payload;
+/** Reverses an expired punishment. Throws when it should be tried again. */
+async function expire(client, { guildId, userId, kind }) {
   const guild = client.guilds.cache.get(guildId);
-  if (!guild) return;
-  if (kind === "unban") {
-    const user = await client.users.fetch(userId).catch(() => null);
-    if (user) await punish({ guild, user }, "unban", { reason: "Temporary ban expired" });
-    return;
+  if (!guild) throw new Error("the server is not available");
+  let target;
+  try {
+    target = kind === "unban"
+      ? { guild, user: await client.users.fetch(userId) }
+      : await guild.members.fetch(userId);
+  } catch (err) {
+    if (err.code === UNKNOWN_MEMBER || err.code === UNKNOWN_USER) return; // they left, or the account is gone
+    throw err;
   }
-  const member = await guild.members.fetch(userId).catch(() => null);
-  if (member) await punish(member, kind, { reason: "Punishment expired" });
+  const result = await punish(target, kind, { reason: kind === "unban" ? "Temporary ban expired" : "Punishment expired" });
+  if (!result.ok && result.code !== UNKNOWN_BAN) throw new Error(result.error);
+}
+
+scheduler.define("core:unpunish", async (job, client) => {
+  try {
+    await expire(client, job.payload);
+  } catch (err) {
+    const { kind, userId, tries = 0 } = job.payload;
+    const failingSince = job.payload.failingSince ?? Date.now();
+    if (Date.now() - failingSince > GIVE_UP_AFTER_MS) {
+      console.error(`[punish] giving up on ${kind} for ${userId}: ${err.message}`);
+      return;
+    }
+    console.warn(`[punish] ${kind} for ${userId} failed, will retry: ${err.message}`);
+    Object.assign(job.payload, { tries: tries + 1, failingSince });
+    return Date.now() + Math.min(30_000 * 2 ** Math.min(tries + 1, 10), MAX_RETRY_DELAY_MS);
+  }
 });
 
 module.exports = { punish, KINDS, invokeScript };

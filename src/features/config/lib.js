@@ -3,6 +3,7 @@
  * unit-tested: pingable scripts, gallery checks, the sticky debouncer, token
  * encryption, image inputs and alias command building.
  */
+const { isDiscordImageLink } = require("../../utils/discordLinks");
 const crypto = require("node:crypto");
 const { ApplicationCommandOptionType: T } = require("discord.js");
 const { UserError, script } = require("../../core");
@@ -159,7 +160,7 @@ function pickImageSource(url, attachment, { allowNone = false } = {}) {
       throw new UserError("That attachment isn't a PNG, JPEG, GIF or WebP image.");
     return { url: attachment.url, name: attachment.name, size: attachment.size };
   }
-  if (!/^https?:\/\/\S+$/i.test(url)) throw new UserError("That isn't a valid http(s) URL.");
+  if (!isDiscordImageLink(url)) throw new UserError("Use a Discord image link, or upload the picture as an `attachment`.");
   return { url, name: url.split("?")[0].split("/").pop() };
 }
 
