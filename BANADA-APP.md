@@ -47,4 +47,8 @@ All need `Authorization: Bearer <token>`: the Banada link token or the panel tok
 | `POST /api/banada/alert` | `{ title, text?, friend? }` | DMs the owner. |
 | `PUT /api/banada/status` | `{ online, players?: [names], max?, name?, address?, version? }` | Remembers the server's state for `/server` (in memory only). |
 
+Banada Admin's Bot page uses the rest of the panel's API with the **panel** token (never the link
+token), plus `GET /api/updates` and `PUT /api/updates { channelId, roleId }`: what
+`/banada-updates` sets.
+
 Errors come back as `{ error }` with a 400, in plain words the admin can show.

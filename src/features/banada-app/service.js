@@ -16,7 +16,7 @@
  * Saved in data/banada-app.json: the updates channel and ping role (set with
  * /banada-updates), the link token, and the last server status.
  */
-const { EmbedBuilder, PermissionsBitField, escapeMarkdown } = require("discord.js");
+const { ChannelType, EmbedBuilder, PermissionsBitField, escapeMarkdown } = require("discord.js");
 const { randomBytes } = require("crypto");
 const store = require("../../utils/store");
 const features = require("../../handlers/features");
@@ -72,6 +72,31 @@ function settings() {
 
 function setChannel(channelId, roleId) {
   return save({ channelId: channelId ?? null, roleId: roleId ?? null });
+}
+
+/**
+ * The panel's version of /banada-updates (Banada Admin). The channel's server is
+ * also the one whose members count for Banada sign-in, so this is for the panel
+ * token only, never the link token. `channelId` empty turns the posts off.
+ */
+async function updateSettings(client, body) {
+  const channelId = text(body?.channelId, 30);
+  if (!channelId) {
+    setChannel(null, null);
+    return settings();
+  }
+  const channel = SNOWFLAKE.test(channelId) ? await client.channels.fetch(channelId).catch(() => null) : null;
+  if (!channel || ![ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(channel.type))
+    throw new Error("Pick a text channel the bot can see.");
+  const me = channel.guild.members.me ?? (await channel.guild.members.fetchMe());
+  const needed = [PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.SendMessages, PermissionsBitField.Flags.EmbedLinks];
+  if (!channel.permissionsFor(me)?.has(needed))
+    throw new Error(`I can't post in #${channel.name} (View Channel, Send Messages and Embed Links).`);
+  const roleId = text(body?.roleId, 30);
+  if (roleId && (roleId === channel.guild.id || !channel.guild.roles.cache.has(roleId)))
+    throw new Error("Pick a role from the same server as the channel (not @everyone).");
+  setChannel(channel.id, roleId || null);
+  return settings();
 }
 
 // ---------------------------------------------------------------- announce
@@ -463,6 +488,7 @@ const currentStatus = () => lastStatus;
 module.exports = {
   linkToken,
   settings,
+  updateSettings,
   setChannel,
   parseAnnouncement,
   announcementEmbed,

@@ -240,3 +240,23 @@ test("Play in voice joins the member's channel, then jumps to where they were", 
   assert.throws(() => service.parsePlay({ discordId: ID, title: " " }), /title is missing/);
   assert.throws(() => service.parsePlay({ discordId: "me", title: "x" }), /isn't a Discord user/);
 });
+
+test("the panel sets where updates go, only to a channel it can post in with a role from that server", async () => {
+  const { ChannelType } = require("discord.js");
+  const guild = { id: "900000000000000000", members: { me: {} }, roles: { cache: new Set(["900000000000000001", "900000000000000000"]) } };
+  let can = true;
+  const channel = { id: "123456789012345678", name: "updates", type: ChannelType.GuildText, guild, permissionsFor: () => ({ has: () => can }) };
+  const client = { channels: { fetch: async (id) => (id === channel.id ? channel : null) } };
+
+  await assert.rejects(service.updateSettings(client, { channelId: "223456789012345678" }), /text channel/);
+  await assert.rejects(service.updateSettings(client, { channelId: channel.id, roleId: guild.id }), /role/);
+  await assert.rejects(service.updateSettings(client, { channelId: channel.id, roleId: "900000000000000009" }), /role/);
+  can = false;
+  await assert.rejects(service.updateSettings(client, { channelId: channel.id }), /can't post/);
+  can = true;
+  assert.deepEqual(await service.updateSettings(client, { channelId: channel.id, roleId: "900000000000000001" }), {
+    channelId: channel.id,
+    roleId: "900000000000000001",
+  });
+  assert.deepEqual(await service.updateSettings(client, { channelId: "" }), { channelId: null, roleId: null });
+});

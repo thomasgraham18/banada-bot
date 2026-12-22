@@ -327,6 +327,10 @@ const routes = [
   ["GET", /^\/api\/reaction-roles\/activity$/, () =>
     require("../handlers/features").api("autorole")?.activity() ?? []],
 
+  // Where Banada's updates go. Not under /api/banada/, so the link token can't change it.
+  ["GET", /^\/api\/updates$/, () => banada.settings()],
+  ["PUT", /^\/api\/updates$/, ({ client, body }) => asUserError(() => banada.updateSettings(client, body))],
+
   // ---------------------------------------------------------------- Banada app (features/banada-app)
   ["POST", /^\/api\/banada\/announce$/, ({ client, body }) => asUserError(() => banada.announce(client, body))],
   ["POST", /^\/api\/banada\/hatch$/, ({ client, body }) => asUserError(() => banada.hatch(client, body))],
