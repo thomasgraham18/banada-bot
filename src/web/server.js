@@ -449,7 +449,7 @@ function start(client) {
     console.log(
       `${blue("[INFO]")} Web panel: ${magenta(`http://${shown}:${port}/#token=${token}`)}`
     );
-    console.log(`${blue("[INFO]")} Banada link token (Banada Admin > Health > Discord): ${magenta(banadaToken)}`);
+    console.log(`${blue("[INFO]")} Banada link token (Banada Admin > Bot): ${magenta(banadaToken)}`);
   });
   return server;
 }
