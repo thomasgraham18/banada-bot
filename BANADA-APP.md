@@ -12,6 +12,11 @@ in Discord even when Banada is closed.
 - **New buddies:** when a friend's Banada buddy hatches, the bot welcomes it in the updates
   channel ("Sam just moved in, and a violet arctic fox followed them."). It pings nobody. It
   names the buddy's aura too: every buddy has one, and none is rarer than another.
+- **Buddy replies (off until turned on):** mention the bot, or reply to it, and a friend's own
+  buddy answers with its name and picture. `/banada-buddy-replies who:` off, me (the owner only,
+  any buddy) or friends (those with a friends' series buddy). Needs **Manage Webhooks** in the
+  channel; without it the buddy shows inside the bot's own reply. No pings, one answer per
+  mention, one per friend every 30 s.
 - **Play in voice:** a signed-in friend presses it on Banada's music player, and the bot
   joins the voice channel they are in, finds the song (by artist and title, like `/play`) and
   jumps to where they were. If it is already playing there, the song is queued.
@@ -42,6 +47,7 @@ All need `Authorization: Bearer <token>`: the Banada link token or the panel tok
 | `POST /api/banada/announce` | `{ pack, version?, notes?, kind?: "mods"\|"files"\|"minecraft"\|"app", game?, test? }` | Posts to the updates channel (a `test` post pings nobody). |
 | `POST /api/banada/hatch` | `{ buddy, species, friend?, color?, aura?, count?, picture? }` | Welcomes a new buddy in the updates channel. |
 | `POST /api/banada/buddy` | `{ buddy, stage?: { name, how }, achievements?: [{ name, how }], friend?, species?, color?, picture? }` | Says there that a buddy grew up or achieved something. |
+| `PUT /api/banada/faces` | `{ faces: [{ discordId, name, temper, species, picture, legend }] }` | Whose buddy is whose, for buddy replies. Replaces the list. |
 | `POST /api/banada/night` | `{ text, edit?: message id }` | Posts Game Night's announcement or winner in the updates channel, or changes that post. Pings nobody. |
 | `GET /api/banada/member/<discord id>` | | `{ member, roles? }`: is that person in the server with the updates channel, and which roles (ids, without @everyone) do they have? Banada lets in whoever has the role picked in Banada Admin. A 400 means it can't tell. |
 | `GET /api/banada/roles` | | `[{ id, name, color, selfAssign }]`: that server's roles, highest first, without @everyone and managed ones. `selfAssign`: members can get it by themselves through this bot (join, reaction, button, dropdown, level, autoresponder, VoiceMaster, booster or server-tag roles). |
