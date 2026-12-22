@@ -11,6 +11,8 @@
  */
 const store = require("../../utils/store");
 const service = require("./service");
+// Each species' own lines, in its story voice (safe anywhere: no chapter is spoiled).
+const VOICES = require("./voices.json");
 
 const FILE = "banada-buddies";
 const MODES = ["off", "me", "friends"];
@@ -19,7 +21,7 @@ const WEBHOOK_NAME = "Banada buddies";
 const MAX_FACES = 200;
 const SNOWFLAKE = /^\d{5,25}$/;
 
-// What it says, by temper, until the site sends lines of the buddy's own.
+// What it says, by temper, for a species with no voice here.
 const LINES = {
   sleepy: ["Mm? I'm up. I'm mostly up.", "You woke me. Worth it.", "Five more minutes, then I'm all yours.", "I was dreaming about fish. Hi."],
   nosy: ["Ooh, who were you talking to before me?", "Yes? Tell me everything.", "I heard my name. Well, nearly my name.", "What's that you're playing? Can I see?"],
@@ -59,7 +61,7 @@ function setFaces(body) {
       temper: Object.hasOwn(LINES, f.temper) ? f.temper : "chatty",
       picture: service.picture(f),
       legend: f.legend === true,
-      lines: Array.isArray(f.lines) ? f.lines.map((l) => clean(l, 300)).filter(Boolean).slice(0, 50) : [],
+      species: Object.hasOwn(VOICES, f.species) ? f.species : "",
     };
   }
   store.write(FILE, { ...load(), faces });
@@ -85,7 +87,7 @@ function addressed(message, botId) {
 }
 
 function line(face, random = Math.random) {
-  const lines = face.lines.length ? face.lines : LINES[face.temper];
+  const lines = VOICES[face.species] ?? LINES[face.temper];
   return lines[Math.floor(random() * lines.length)];
 }
 
@@ -139,4 +141,4 @@ async function onMessage(client, message, now = Date.now()) {
   return Boolean(reply);
 }
 
-module.exports = { setMode, setFaces, faceFor, addressed, onMessage, load, MODES, LINES, COOLDOWN_MS };
+module.exports = { line, setMode, setFaces, faceFor, addressed, onMessage, load, MODES, LINES, COOLDOWN_MS };

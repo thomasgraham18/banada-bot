@@ -13,13 +13,20 @@ const SAM = "100000000000000002";
 const JO = "100000000000000003";
 const BOT = "900000000000000009";
 
+test("a species speaks in its own voice", () => {
+  const voices = require("./voices.json");
+  buddies.setFaces({ faces: [{ discordId: SAM, name: "Nib", species: "kraken" }] });
+  assert.equal(buddies.load().faces[SAM].species, "kraken");
+  assert.equal(buddies.line(buddies.load().faces[SAM], () => 0), voices.kraken[0]);
+});
+
 test("only those the mode names are answered, by their own buddy", async () => {
   assert.throws(() => buddies.setFaces({}), /faces is missing/);
   assert.deepEqual(
     buddies.setFaces({
       faces: [
         { discordId: OWNER, name: "Pip", temper: "brave", picture: "fox-violet-amber", legend: false },
-        { discordId: SAM, name: "Nib", temper: "nope", picture: "../x", legend: true, lines: ["Boo."] },
+        { discordId: SAM, name: "Nib", temper: "nope", picture: "../x", legend: true },
         { discordId: "x", name: "bad" },
       ],
     }),
@@ -50,7 +57,8 @@ test("only those the mode names are answered, by their own buddy", async () => {
   assert.equal(await buddies.onMessage(client, message({ mentions: { users: new Map() } }), 1e6), false);
   assert.equal(await buddies.onMessage(client, message({ guildId: "other" }), 1e6), false);
   assert.equal(await buddies.onMessage(client, message(), 1e6), true);
-  assert.deepEqual(posts[0], { content: "Boo.", username: "Nib", avatarURL: undefined, allowedMentions: { parse: [] }, threadId: undefined });
+  assert.ok(buddies.LINES.chatty.includes(posts[0].content), "no species: by temper");
+  assert.deepEqual({ ...posts[0], content: "" }, { content: "", username: "Nib", avatarURL: undefined, allowedMentions: { parse: [] }, threadId: undefined });
   assert.equal(await buddies.onMessage(client, message(), 1e6 + 1000), false, "cooldown");
   // A reply to the buddy counts too.
   const reply = message({ mentions: { users: new Map() }, reference: { messageId: "555" } });
