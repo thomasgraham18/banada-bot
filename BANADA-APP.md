@@ -12,6 +12,9 @@ in Discord even when Banada is closed.
 - **New buddies:** when a friend's Banada buddy hatches, the bot welcomes it in the updates
   channel ("Sam just moved in, and a violet arctic fox followed them."). It pings nobody. It
   names the buddy's aura too: every buddy has one, and none is rarer than another.
+- **Play in voice:** a signed-in friend presses it on Banada's music player, and the bot
+  joins the voice channel they are in, finds the song (by artist and title, like `/play`) and
+  jumps to where they were. If it is already playing there, the song is queued.
 - **`/server`:** anyone can ask whether the Minecraft server is online and who's playing.
   Banada Admin sends the bot the server's state about once a minute while it runs. If it
   hasn't heard for 3 minutes, `/server` says it can't tell.
@@ -40,6 +43,7 @@ All need `Authorization: Bearer <token>`: the Banada link token or the panel tok
 | `POST /api/banada/buddy` | `{ buddy, stage?: { name, how }, achievements?: [{ name, how }], friend?, species?, color?, picture? }` | Says there that a buddy grew up or achieved something. |
 | `GET /api/banada/member/<discord id>` | | `{ member, roles? }`: is that person in the server with the updates channel, and which roles (ids, without @everyone) do they have? Banada lets in whoever has the role picked in Banada Admin. A 400 means it can't tell. |
 | `GET /api/banada/roles` | | `[{ id, name, color, selfAssign }]`: that server's roles, highest first, without @everyone and managed ones. `selfAssign`: members can get it by themselves through this bot (join, reaction, button, dropdown, level, autoresponder, VoiceMaster, booster or server-tag roles). |
+| `POST /api/banada/play` | `{ discordId, title, artist?, position? }` | Plays it in that member's voice channel: `{ result: "playing"\|"queued"\|"not_in_voice"\|"busy"\|"no_access", channel? }`. |
 | `POST /api/banada/alert` | `{ title, text?, friend? }` | DMs the owner. |
 | `PUT /api/banada/status` | `{ online, players?: [names], max?, name?, address?, version? }` | Remembers the server's state for `/server` (in memory only). |
 

@@ -176,3 +176,55 @@ test("the server's roles are listed highest first, marked when members can take 
   await assert.rejects(service.roles(client, "1"), /didn't say/);
   await assert.rejects(service.roles({ ...client, guilds: { cache: new Map() } }, "1"), /which server is yours/);
 });
+
+test("Play in voice joins the member's channel, then jumps to where they were", async () => {
+  const ID = "123456789012345678";
+  const G = "900000000000000002";
+  const sought = [];
+  const played = [];
+  let queue = null;
+  let allowed = true;
+  const channel = { id: "v1", name: "Lounge", guild: { id: G }, permissionsFor: () => ({ has: () => allowed }), send: async () => {} };
+  const voice = new Map([[ID, { channel }]]);
+  const guild = {
+    id: G,
+    ownerId: "1",
+    voiceStates: { cache: voice },
+    members: { me: { id: "bot" }, fetch: async (id) => ({ id }) },
+  };
+  const client = {
+    guilds: { cache: new Map([[G, guild]]) },
+    channels: { fetch: async () => null },
+    distube: {
+      getQueue: () => queue,
+      play: async (where, query, options) => {
+        played.push([where.id, query]);
+        queue ??= { voiceChannel: where, songs: [], seek: async (s) => sought.push(s) };
+        queue.songs.push({ duration: 200, metadata: options.metadata });
+      },
+    },
+  };
+  const press = (extra = {}) => service.play(client, { discordId: ID, title: "Night Drive", artist: "The Floes", position: 61.4, ...extra }, "1");
+  const settle = () => new Promise((done) => setImmediate(done));
+
+  assert.deepEqual(await press(), { result: "playing", channel: "Lounge" });
+  await settle();
+  assert.deepEqual(played, [["v1", "The Floes Night Drive"]]);
+  assert.deepEqual(sought, [61]);
+  // With music already on, it waits its turn and nothing jumps.
+  assert.deepEqual(await press(), { result: "queued", channel: "Lounge" });
+  await settle();
+  assert.deepEqual(sought, [61]);
+  // Music on in another channel, no permission, not in voice at all.
+  queue.voiceChannel = { id: "v2" };
+  assert.deepEqual(await press(), { result: "busy" });
+  queue = null;
+  allowed = false;
+  assert.deepEqual(await press(), { result: "no_access" });
+  voice.clear();
+  assert.deepEqual(await press(), { result: "not_in_voice" });
+  // Always a search, never a link.
+  assert.equal(service.parsePlay({ discordId: ID, title: "https://example.com/x" }).query, "https example.com/x");
+  assert.throws(() => service.parsePlay({ discordId: ID, title: " " }), /title is missing/);
+  assert.throws(() => service.parsePlay({ discordId: "me", title: "x" }), /isn't a Discord user/);
+});

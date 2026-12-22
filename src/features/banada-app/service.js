@@ -11,11 +11,12 @@
  *   member    ask whether a Discord user is in the owner's server, and with which
  *             roles (Banada's sign-in)
  *   roles     list that server's roles, so the owner can pick one in Banada Admin
+ *   play      a friend pressed "Play in voice": join their voice channel and play it
  *
  * Saved in data/banada-app.json: the updates channel and ping role (set with
  * /banada-updates), the link token, and the last server status.
  */
-const { EmbedBuilder, escapeMarkdown } = require("discord.js");
+const { EmbedBuilder, PermissionsBitField, escapeMarkdown } = require("discord.js");
 const { randomBytes } = require("crypto");
 const store = require("../../utils/store");
 const features = require("../../handlers/features");
@@ -292,6 +293,73 @@ async function roles(client, ownerId) {
     .map((r) => ({ id: r.id, name: r.name, color: r.hexColor, selfAssign: own.has(r.id) }));
 }
 
+// ---------------------------------------------------------------- play in voice
+
+/** A friend's "Play in voice": who, what, and how far into it they are (seconds). */
+function parsePlay(body) {
+  const discordId = text(body?.discordId, 30);
+  if (!SNOWFLAKE.test(discordId)) throw new Error("That isn't a Discord user id.");
+  // No "://": this is always a search, never a link to open.
+  const words = (value) => text(value, 200).replace(/:\/\//g, " ").replace(/\s+/g, " ").trim();
+  const title = words(body?.title);
+  if (!title) throw new Error("title is missing.");
+  const position = Number(body?.position);
+  return {
+    discordId,
+    query: `${words(body?.artist)} ${title}`.trim(),
+    position: Number.isFinite(position) && position > 0 ? Math.min(Math.floor(position), 36000) : 0,
+  };
+}
+
+// Too close to either end to be worth jumping to.
+const SEEK_MARGIN = 5;
+let plays = 0;
+
+/** Search, join and play; then jump to where the friend was. */
+async function startPlaying(client, channel, member, request, first) {
+  const ticket = `banada-${++plays}`;
+  try {
+    await client.distube.play(channel, request.query, {
+      member,
+      textChannel: channel,
+      metadata: { banada: ticket },
+    });
+    if (!first || request.position < SEEK_MARGIN) return;
+    const queue = client.distube.getQueue(channel.guild.id);
+    const song = queue?.songs?.[0];
+    if (song?.metadata?.banada === ticket && request.position < song.duration - SEEK_MARGIN)
+      await queue.seek(request.position);
+  } catch (err) {
+    console.error("[banada play]", err);
+    await channel
+      .send({ content: `❌ Couldn't play **${escapeMarkdown(request.query)}** from Banada.`, allowedMentions: { parse: [] } })
+      .catch(() => {});
+  }
+}
+
+/**
+ * Plays a friend's song in the voice channel they are in. Answers at once
+ * with `result`: "playing", "queued", "not_in_voice", "busy" (music is on in
+ * another channel) or "no_access". Searching and joining go on afterwards.
+ */
+async function play(client, body, ownerId) {
+  const request = parsePlay(body);
+  const guild = await homeGuild(client, ownerId);
+  const channel = guild.voiceStates.cache.get(request.discordId)?.channel;
+  if (!channel) return { result: "not_in_voice" };
+  const queue = client.distube.getQueue(guild.id);
+  const playing = queue?.voiceChannel?.id;
+  if (playing && playing !== channel.id) return { result: "busy" };
+  const me = guild.members.me ?? (await guild.members.fetchMe());
+  const can = channel.permissionsFor(me);
+  if (!can?.has([PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.Connect, PermissionsBitField.Flags.Speak]))
+    return { result: "no_access" };
+  const member = await guild.members.fetch(request.discordId);
+  const first = !queue?.songs?.length;
+  void startPlaying(client, channel, member, request, first);
+  return { result: first ? "playing" : "queued", channel: channel.name };
+}
+
 // ---------------------------------------------------------------- alerts
 
 const sentAlerts = [];
@@ -388,6 +456,8 @@ module.exports = {
   member,
   roles,
   selfAssignRoles,
+  parsePlay,
+  play,
   parseAlert,
   alertAllowed,
   alert,

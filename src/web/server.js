@@ -331,6 +331,7 @@ const routes = [
   ["POST", /^\/api\/banada\/announce$/, ({ client, body }) => asUserError(() => banada.announce(client, body))],
   ["POST", /^\/api\/banada\/hatch$/, ({ client, body }) => asUserError(() => banada.hatch(client, body))],
   ["POST", /^\/api\/banada\/buddy$/, ({ client, body }) => asUserError(() => banada.buddyNews(client, body))],
+  ["POST", /^\/api\/banada\/play$/, ({ client, body }) => asUserError(() => banada.play(client, body, config.OWNER_ID))],
   ["POST", /^\/api\/banada\/alert$/, ({ client, body }) => asUserError(() => banada.alert(client, body, config.OWNER_ID))],
   ["PUT", /^\/api\/banada\/status$/, ({ body }) => banada.setStatus(body)],
   ["GET", /^\/api\/banada\/member\/(\d{5,25})$/, ({ client, params }) => asUserError(() => banada.member(client, params[0], config.OWNER_ID))],
