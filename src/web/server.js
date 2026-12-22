@@ -30,6 +30,7 @@ const oauth = require("./oauth");
 const context = require("../core/context");
 const banada = require("../features/banada-app/service");
 const banadaBuddies = require("../features/banada-app/buddies");
+const banadaHelper = require("../features/banada-app/helper");
 
 const PUBLIC_DIR = path.join(__dirname, "public");
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -343,6 +344,9 @@ const routes = [
   ["PUT", /^\/api\/banada\/status$/, ({ body }) => banada.setStatus(body)],
   ["GET", /^\/api\/banada\/member\/(\d{5,25})$/, ({ client, params }) => asUserError(() => banada.member(client, params[0], config.OWNER_ID))],
   ["GET", /^\/api\/banada\/roles$/, ({ client }) => asUserError(() => banada.roles(client, config.OWNER_ID))],
+  ["PUT", /^\/api\/banada\/waiting$/, ({ client, body }) => asUserError(() => banadaHelper.putWaiting(client, body))],
+  ["GET", /^\/api\/banada\/asks$/, ({ client }) => banadaHelper.getAsk(client)],
+  ["PUT", /^\/api\/banada\/asks\/([^/]+)$/, ({ client, params, body }) => asUserError(() => banadaHelper.answerAsk(client, params[0], body))],
   ["GET", /^\/api\/banada\/hello$/, ({ client }) => ({ ok: true, bot: client.user?.tag ?? null, channel: banada.settings().channelId })],
 
   ["POST", /^\/api\/music\/(\d+)\/(\w+)$/, async ({ client, params, body }) => {

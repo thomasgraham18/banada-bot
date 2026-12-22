@@ -525,6 +525,7 @@ module.exports = {
   buddyNewsEmbed,
   buddyNews,
   night,
+  homeGuild,
   member,
   roles,
   selfAssignRoles,

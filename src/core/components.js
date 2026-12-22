@@ -12,6 +12,9 @@
  * Prefixes must be unique across the bot: use the package name
  * ("gw", "vm", "sugg", "ar", "br"...). "np", "page", "confirm" and "script"
  * are taken by the core / music player.
+ *
+ * Buttons are only handled inside a server unless the prefix is registered
+ * with { dm: true }; such a handler gets no guild or member there.
  */
 const { MessageFlags } = require("discord.js");
 const embeds = require("./embeds");
@@ -19,11 +22,13 @@ const errors = require("./errors");
 
 const RESERVED = new Set(["np", "page", "confirm", "script"]);
 const handlers = new Map();
+const dmPrefixes = new Set();
 
-function register(prefix, handler) {
+function register(prefix, handler, { dm = false } = {}) {
   if (RESERVED.has(prefix) || handlers.has(prefix)) throw new Error(`component prefix "${prefix}" is already taken`);
   if (prefix.includes(":")) throw new Error("component prefixes can't contain ':'");
   handlers.set(prefix, handler);
+  if (dm) dmPrefixes.add(prefix);
 }
 
 /** Replies with an ephemeral error, whatever state the interaction is in. */
@@ -59,4 +64,6 @@ async function dispatch(interaction) {
   return true;
 }
 
-module.exports = { register, dispatch, replyError };
+const worksInDms = (customId) => dmPrefixes.has(String(customId ?? "").split(":")[0]);
+
+module.exports = { register, dispatch, replyError, worksInDms };

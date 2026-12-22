@@ -69,7 +69,12 @@ async function handleAutocomplete(client, interaction) {
  * @param {import("discord.js").Interaction} interaction
  */
 module.exports = async (client, interaction) => {
-  if (!interaction.inGuild()) return;
+  if (!interaction.inGuild()) {
+    // Only buttons made for DMs (core/components.js) work outside a server.
+    if (interaction.isMessageComponent() && components.worksInDms(interaction.customId))
+      await components.dispatch(interaction);
+    return;
+  }
 
   if (interaction.isAutocomplete()) {
     // Feature commands (core/router.js) bring their own autocomplete.

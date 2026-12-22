@@ -24,12 +24,23 @@ in Discord even when Banada is closed.
 - **`/server`:** anyone can ask whether the Minecraft server is online and who's playing.
   Banada Admin sends the bot the server's state about once a minute while it runs. If it
   hasn't heard for 3 minutes, `/server` says it can't tell.
+- **Helper:** the bot owner can name one friend with `/banada-helper set` (also `remove` and
+  `show`, which lists the last 20 things done). The helper and the owner can use
+  `/banada-host waiting` (Let in buttons) and `/banada-host restart` (restarts the Minecraft
+  server, after a "are you sure"). Nothing else.
+  - When someone new is waiting to get in, both get a DM with a **Let in** button. It gives
+    them the waiting role picked in Banada Admin. Roles with moderator permissions are never
+    given out. More than 3 new people at once make one short DM instead.
+  - The helper can let in 3 people in 24 hours. Restarts are at most one in 15 minutes and 4
+    in 24 hours, whoever asks.
+  - The owner gets a DM about what the helper does and about every restart.
+  - Restarting needs Banada Panel open, with "Restart from Discord" switched on.
 - **Help alerts:** when a friend presses "Send to Thomas" or an install fails, the bot DMs
   `OWNER_ID` (at most 20 an hour).
 
 ## Set up
 1. Update and restart the bot: `docker compose up -d --build`, then `npm run deploy` once
-   (from `src`) so Discord learns `/server` and `/banada-updates`.
+   (from `src`) so Discord learns `/server`, `/banada-updates`, `/banada-helper` and `/banada-host`.
 2. In Discord: `/banada-updates channel:#updates` (optionally `ping:@Role`). Only the bot owner (OWNER_ID) can run it.
    Run it with no channel to turn the posts off.
 3. Copy the **Banada link token** from the bot's startup log (`docker compose logs banadabot`),
@@ -52,6 +63,9 @@ All need `Authorization: Bearer <token>`: the Banada link token or the panel tok
 | `GET /api/banada/member/<discord id>` | | `{ member, roles? }`: is that person in the server with the updates channel, and which roles (ids, without @everyone) do they have? Banada lets in whoever has the role picked in Banada Admin. A 400 means it can't tell. |
 | `GET /api/banada/roles` | | `[{ id, name, color, selfAssign }]`: that server's roles, highest first, without @everyone and managed ones. `selfAssign`: members can get it by themselves through this bot (join, reaction, button, dropdown, level, autoresponder, VoiceMaster, booster or server-tag roles). |
 | `POST /api/banada/play` | `{ discordId, title, artist?, position? }` | Plays it in that member's voice channel: `{ result: "playing"\|"queued"\|"not_in_voice"\|"busy"\|"no_access", channel? }`. |
+| `PUT /api/banada/waiting` | `{ role: {id, name}\|null, people: [{discordId, name, username}] }` | Who is signed in but not let in yet (the whole list, at most 50). |
+| `GET /api/banada/asks` | | `{ restart: {id, at}\|null }`: a restart asked from Discord and not answered yet (120 s at most). |
+| `PUT /api/banada/asks/<id>` | `{ state: "restarting"\|"up"\|"refused", why?: "off"\|"stopped"\|"busy"\|"too_often"\|"no_server" }` | How that restart went. |
 | `POST /api/banada/alert` | `{ title, text?, friend? }` | DMs the owner. |
 | `PUT /api/banada/status` | `{ online, players?: [names], max?, name?, address?, version? }` | Remembers the server's state for `/server` (in memory only). |
 
