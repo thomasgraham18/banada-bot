@@ -29,6 +29,7 @@ const panel = require("./panel");
 const oauth = require("./oauth");
 const context = require("../core/context");
 const banada = require("../features/banada-app/service");
+const banadaBuddies = require("../features/banada-app/buddies");
 
 const PUBLIC_DIR = path.join(__dirname, "public");
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -336,6 +337,7 @@ const routes = [
   ["POST", /^\/api\/banada\/hatch$/, ({ client, body }) => asUserError(() => banada.hatch(client, body))],
   ["POST", /^\/api\/banada\/night$/, ({ client, body }) => asUserError(() => banada.night(client, body))],
   ["POST", /^\/api\/banada\/buddy$/, ({ client, body }) => asUserError(() => banada.buddyNews(client, body))],
+  ["PUT", /^\/api\/banada\/faces$/, ({ body }) => asUserError(() => banadaBuddies.setFaces(body))],
   ["POST", /^\/api\/banada\/play$/, ({ client, body }) => asUserError(() => banada.play(client, body, config.OWNER_ID))],
   ["POST", /^\/api\/banada\/alert$/, ({ client, body }) => asUserError(() => banada.alert(client, body, config.OWNER_ID))],
   ["PUT", /^\/api\/banada\/status$/, ({ body }) => banada.setStatus(body)],

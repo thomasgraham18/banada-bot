@@ -510,6 +510,7 @@ function describeStatus(status, now = Date.now()) {
 const currentStatus = () => lastStatus;
 
 module.exports = {
+  picture,
   linkToken,
   settings,
   updateSettings,
