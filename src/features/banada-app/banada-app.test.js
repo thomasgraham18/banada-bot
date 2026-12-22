@@ -260,3 +260,24 @@ test("the panel sets where updates go, only to a channel it can post in with a r
   });
   assert.deepEqual(await service.updateSettings(client, { channelId: "" }), { channelId: null, roleId: null });
 });
+
+test("game night posts ping nobody and only change the bot's own post", async () => {
+  const sent = [];
+  const edited = [];
+  const old = { id: "222222222222222222", author: { id: "bot" }, edit: async (m) => edited.push(m) };
+  const channel = {
+    isTextBased: () => true,
+    send: async (m) => (sent.push(m), { id: "333333333333333333" }),
+    messages: { fetch: async (id) => (id === old.id ? old : null) },
+  };
+  const client = { user: { id: "bot" }, channels: { fetch: async () => channel } };
+  service.setChannel("123456789012345678", null);
+  await assert.rejects(service.night(client, {}), /missing/);
+  assert.deepEqual(await service.night(client, { text: "Game night! @everyone" }), { ok: true, messageId: "333333333333333333" });
+  assert.deepEqual(sent[0].allowedMentions, { parse: [] });
+  assert.equal((await service.night(client, { text: "moved", edit: old.id })).messageId, old.id);
+  assert.equal(edited[0].content, "moved");
+  await service.night(client, { text: "gone", edit: "444444444444444444" });
+  assert.equal(sent.length, 2);
+  service.setChannel(null, null);
+});

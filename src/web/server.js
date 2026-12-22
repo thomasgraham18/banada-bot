@@ -334,6 +334,7 @@ const routes = [
   // ---------------------------------------------------------------- Banada app (features/banada-app)
   ["POST", /^\/api\/banada\/announce$/, ({ client, body }) => asUserError(() => banada.announce(client, body))],
   ["POST", /^\/api\/banada\/hatch$/, ({ client, body }) => asUserError(() => banada.hatch(client, body))],
+  ["POST", /^\/api\/banada\/night$/, ({ client, body }) => asUserError(() => banada.night(client, body))],
   ["POST", /^\/api\/banada\/buddy$/, ({ client, body }) => asUserError(() => banada.buddyNews(client, body))],
   ["POST", /^\/api\/banada\/play$/, ({ client, body }) => asUserError(() => banada.play(client, body, config.OWNER_ID))],
   ["POST", /^\/api\/banada\/alert$/, ({ client, body }) => asUserError(() => banada.alert(client, body, config.OWNER_ID))],

@@ -15,6 +15,7 @@ in Discord even when Banada is closed.
 - **Play in voice:** a signed-in friend presses it on Banada's music player, and the bot
   joins the voice channel they are in, finds the song (by artist and title, like `/play`) and
   jumps to where they were. If it is already playing there, the song is queued.
+- **Game Night:** the site server says when a friend calls one, and who won.
 - **`/server`:** anyone can ask whether the Minecraft server is online and who's playing.
   Banada Admin sends the bot the server's state about once a minute while it runs. If it
   hasn't heard for 3 minutes, `/server` says it can't tell.
@@ -41,6 +42,7 @@ All need `Authorization: Bearer <token>`: the Banada link token or the panel tok
 | `POST /api/banada/announce` | `{ pack, version?, notes?, kind?: "mods"\|"files"\|"minecraft"\|"app", game?, test? }` | Posts to the updates channel (a `test` post pings nobody). |
 | `POST /api/banada/hatch` | `{ buddy, species, friend?, color?, aura?, count?, picture? }` | Welcomes a new buddy in the updates channel. |
 | `POST /api/banada/buddy` | `{ buddy, stage?: { name, how }, achievements?: [{ name, how }], friend?, species?, color?, picture? }` | Says there that a buddy grew up or achieved something. |
+| `POST /api/banada/night` | `{ text, edit?: message id }` | Posts Game Night's announcement or winner in the updates channel, or changes that post. Pings nobody. |
 | `GET /api/banada/member/<discord id>` | | `{ member, roles? }`: is that person in the server with the updates channel, and which roles (ids, without @everyone) do they have? Banada lets in whoever has the role picked in Banada Admin. A 400 means it can't tell. |
 | `GET /api/banada/roles` | | `[{ id, name, color, selfAssign }]`: that server's roles, highest first, without @everyone and managed ones. `selfAssign`: members can get it by themselves through this bot (join, reaction, button, dropdown, level, autoresponder, VoiceMaster, booster or server-tag roles). |
 | `POST /api/banada/play` | `{ discordId, title, artist?, position? }` | Plays it in that member's voice channel: `{ result: "playing"\|"queued"\|"not_in_voice"\|"busy"\|"no_access", channel? }`. |

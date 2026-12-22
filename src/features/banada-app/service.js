@@ -253,6 +253,30 @@ async function buddyNews(client, body) {
   return { ok: true, messageId: message.id };
 }
 
+// ---------------------------------------------------------------- game night
+
+/**
+ * Banada's Game Night: the announcement, or who won. `edit` is the id of an
+ * earlier post to change (a moved or cancelled night); if that post is gone, a
+ * new one is made. Pings nobody.
+ */
+async function night(client, body) {
+  const content = text(body?.text, 1000);
+  if (!content) throw new Error("text is missing.");
+  const channel = await updatesChannel(client);
+  const edit = text(body?.edit, 30);
+  const post = { content, allowedMentions: { parse: [] } };
+  if (SNOWFLAKE.test(edit)) {
+    const old = await channel.messages.fetch(edit).catch(() => null);
+    if (old?.author?.id === client.user.id) {
+      await old.edit(post);
+      return { ok: true, messageId: old.id };
+    }
+  }
+  const message = await channel.send(post);
+  return { ok: true, messageId: message.id };
+}
+
 // ---------------------------------------------------------------- sign-in
 
 // Discord's own "Unknown Member" and "Unknown User": a clear no.
@@ -499,6 +523,7 @@ module.exports = {
   parseBuddyNews,
   buddyNewsEmbed,
   buddyNews,
+  night,
   member,
   roles,
   selfAssignRoles,
