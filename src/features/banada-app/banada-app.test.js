@@ -190,7 +190,7 @@ test("Play in voice joins the member's channel, then jumps to where they were", 
     id: G,
     ownerId: "1",
     voiceStates: { cache: voice },
-    members: { me: { id: "bot" }, fetch: async (id) => ({ id }) },
+    members: { me: { id: "bot", voice: {} }, fetch: async (id) => ({ id, guild, permissions: { has: () => false }, roles: { cache: new Map() } }) },
   };
   const client = {
     guilds: { cache: new Map([[G, guild]]) },
@@ -215,6 +215,16 @@ test("Play in voice joins the member's channel, then jumps to where they were", 
   assert.deepEqual(await press(), { result: "queued", channel: "Lounge" });
   await settle();
   assert.deepEqual(sought, [61]);
+  // Two presses before the bot has joined: the second waits its turn.
+  queue = null;
+  const both = await Promise.all([press(), press()]);
+  assert.deepEqual(both.map((a) => a.result), ["playing", "queued"]);
+  await settle();
+  assert.deepEqual(sought, [61, 61]);
+  // Someone /ignore'd can't get round it through the app.
+  require("../../core/access").setIgnored(G, ID, "member", true);
+  assert.deepEqual(await press(), { result: "no_access" });
+  require("../../core/access").setIgnored(G, ID, "member", false);
   // Music on in another channel, no permission, not in voice at all.
   queue.voiceChannel = { id: "v2" };
   assert.deepEqual(await press(), { result: "busy" });
@@ -224,7 +234,9 @@ test("Play in voice joins the member's channel, then jumps to where they were", 
   voice.clear();
   assert.deepEqual(await press(), { result: "not_in_voice" });
   // Always a search, never a link.
-  assert.equal(service.parsePlay({ discordId: ID, title: "https://example.com/x" }).query, "https example.com/x");
+  const { isURL } = require("distube");
+  for (const title of ["https://example.com/x", "http:127.0.0.1:3000/api", "https:/host/x", "http:\\\\localhost"])
+    assert.equal(isURL(service.parsePlay({ discordId: ID, title }).query), false, title);
   assert.throws(() => service.parsePlay({ discordId: ID, title: " " }), /title is missing/);
   assert.throws(() => service.parsePlay({ discordId: "me", title: "x" }), /isn't a Discord user/);
 });

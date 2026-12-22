@@ -299,8 +299,9 @@ async function roles(client, ownerId) {
 function parsePlay(body) {
   const discordId = text(body?.discordId, 30);
   if (!SNOWFLAKE.test(discordId)) throw new Error("That isn't a Discord user id.");
-  // No "://": this is always a search, never a link to open.
-  const words = (value) => text(value, 200).replace(/:\/\//g, " ").replace(/\s+/g, " ").trim();
+  // No colons, so this is always a search and never a link to open: "http:host"
+  // and "https:/host" are addresses too.
+  const words = (value) => text(value, 200).replace(/[:\\]/g, " ").replace(/\s+/g, " ").trim();
   const title = words(body?.title);
   if (!title) throw new Error("title is missing.");
   const position = Number(body?.position);
@@ -314,6 +315,10 @@ function parsePlay(body) {
 // Too close to either end to be worth jumping to.
 const SEEK_MARGIN = 5;
 let plays = 0;
+
+// guildId -> what is still being started there. DisTube has no queue until the
+// bot has joined, so a second press in that moment must wait for the first.
+const starting = new Map();
 
 /** Search, join and play; then jump to where the friend was. */
 async function startPlaying(client, channel, member, request, first) {
@@ -340,23 +345,38 @@ async function startPlaying(client, channel, member, request, first) {
 /**
  * Plays a friend's song in the voice channel they are in. Answers at once
  * with `result`: "playing", "queued", "not_in_voice", "busy" (music is on in
- * another channel) or "no_access". Searching and joining go on afterwards.
+ * another channel) or "no_access" (the bot can't join or speak there, or this
+ * member may not use /play). Searching and joining go on afterwards.
  */
 async function play(client, body, ownerId) {
   const request = parsePlay(body);
   const guild = await homeGuild(client, ownerId);
   const channel = guild.voiceStates.cache.get(request.discordId)?.channel;
   if (!channel) return { result: "not_in_voice" };
-  const queue = client.distube.getQueue(guild.id);
-  const playing = queue?.voiceChannel?.id;
-  if (playing && playing !== channel.id) return { result: "busy" };
   const me = guild.members.me ?? (await guild.members.fetchMe());
+  const member = await guild.members.fetch(request.discordId);
+  // The same /ignore, /access and command levels as /play.
+  const access = require("../../core/access");
+  const guard = require("../../core/guard");
+  if (access.commandBlock({ guildId: guild.id, member, channel }, "play", "play") || guard.authorizeClassic(member, "play"))
+    return { result: "no_access" };
+  // Nothing is awaited from here to `starting.set`, so two presses can't cross.
+  const queue = client.distube.getQueue(guild.id);
+  const pending = starting.get(guild.id);
+  const playing = pending?.channelId ?? queue?.voiceChannel?.id;
+  if (playing && playing !== channel.id) return { result: "busy" };
   const can = channel.permissionsFor(me);
   if (!can?.has([PermissionsBitField.Flags.ViewChannel, PermissionsBitField.Flags.Connect, PermissionsBitField.Flags.Speak]))
     return { result: "no_access" };
-  const member = await guild.members.fetch(request.discordId);
-  const first = !queue?.songs?.length;
-  void startPlaying(client, channel, member, request, first);
+  // Full, or the bot is timed out.
+  if (!playing && me.voice?.channelId !== channel.id && channel.joinable === false) return { result: "no_access" };
+  const first = !pending && !queue?.songs?.length;
+  const promise = Promise.resolve(pending?.promise).then(() => startPlaying(client, channel, member, request, first));
+  const mine = { channelId: channel.id, promise };
+  starting.set(guild.id, mine);
+  void promise.finally(() => {
+    if (starting.get(guild.id) === mine) starting.delete(guild.id);
+  });
   return { result: first ? "playing" : "queued", channel: channel.name };
 }
 
