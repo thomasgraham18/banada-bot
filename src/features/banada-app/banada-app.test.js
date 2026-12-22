@@ -281,3 +281,22 @@ test("game night posts ping nobody and only change the bot's own post", async ()
   assert.equal(sent.length, 2);
   service.setChannel(null, null);
 });
+
+test("the member list leaves bots out, and says so when Discord won't give it", async () => {
+  const person = (id, bot) => ({ id, user: { username: `u${id}`, bot }, displayName: `D${id}`, joinedTimestamp: 5000 });
+  let fail = false;
+  const all = new Map([["1", person("1", false)], ["2", person("2", true)]]);
+  const fetch = async () => {
+    if (fail) throw new Error("rate limited");
+    return all;
+  };
+  const guild = { ownerId: "9", memberCount: 2, members: { cache: new Map(), fetch } };
+  const client = { channels: { fetch: async () => null }, guilds: { cache: new Map([["g", guild]]) } };
+  service.setChannel(null, null);
+  const want = [{ id: "1", username: "u1", name: "D1", joined: 5 }];
+  assert.deepEqual(await service.members(client, "9"), want);
+  fail = true;
+  await assert.rejects(service.members(client, "9"), /Try again/);
+  guild.members.cache = all;
+  assert.deepEqual(await service.members(client, "9"), want);
+});
