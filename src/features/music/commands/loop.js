@@ -1,4 +1,5 @@
-const { EmbedBuilder, SlashCommandBuilder } = require("discord.js");
+const { SlashCommandBuilder } = require("discord.js");
+const { reply } = require("../reply");
 
 /**
  * @description Loop the song
@@ -36,19 +37,11 @@ module.exports = {
     if (queue.repeatMode === 0) {
       await queue.setRepeatMode(1);
 
-      const embed = new EmbedBuilder()
-        .setColor(client.colour)
-        .setDescription(`🔁 | **Queue is looping:** \`Current\``);
-
-      interaction.editReply({ embeds: [embed] });
+      reply(interaction, "order", "loop_one_violet", "**Queue is looping:** `Current`");
     } else {
       await queue.setRepeatMode(0);
 
-      const embed = new EmbedBuilder()
-        .setColor(client.colour)
-        .setDescription(`🔁 | **Queue is not looping:** \`Current\``);
-
-      interaction.editReply({ embeds: [embed] });
+      reply(interaction, "order", "loop_violet", "**Queue is not looping:** `Current`");
     }
   },
 };

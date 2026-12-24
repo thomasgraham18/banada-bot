@@ -1,4 +1,5 @@
-const { EmbedBuilder, SlashCommandBuilder } = require("discord.js");
+const { SlashCommandBuilder } = require("discord.js");
+const { reply } = require("../reply");
 
 /**
  * @description Rewind the current song
@@ -44,10 +45,6 @@ module.exports = {
     const seconds = Math.abs(value ?? 10);
     queue.seek(Math.max(0, queue.currentTime - seconds));
 
-    const embed = new EmbedBuilder()
-      .setDescription(`⏮ | **Rewound to:** \`${queue.formattedCurrentTime}\``)
-      .setColor(client.colour);
-
-    return interaction.editReply({ embeds: [embed] });
+    return reply(interaction, "level", "previous_amber", `**Rewound to:** \`${queue.formattedCurrentTime}\``);
   },
 };

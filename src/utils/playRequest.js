@@ -47,8 +47,11 @@ module.exports = async function playRequest(
     const reason = e?.errorCode
       ? `${e.errorCode}: ${e.message}`
       : "Something went wrong while playing that.";
+    const content = `❌ ${String(reason).slice(0, 1900)}`;
+    // The reply may already be a "Queued" card, which can't take plain text.
     await interaction
-      .editReply(`❌ ${String(reason).slice(0, 1900)}`)
+      .editReply(content)
+      .catch(() => interaction.followUp({ content, allowedMentions: { parse: [] } }))
       .catch(() => {});
   }
 };

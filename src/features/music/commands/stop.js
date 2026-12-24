@@ -1,4 +1,5 @@
-const { EmbedBuilder, SlashCommandBuilder } = require("discord.js");
+const { SlashCommandBuilder } = require("discord.js");
+const { reply } = require("../reply");
 const player = require("../../../utils/player");
 
 /**
@@ -32,10 +33,6 @@ module.exports = {
     const queue = client.distube.getQueue(interaction);
     if (queue) await player.stop(client, queue);
 
-    const embed = new EmbedBuilder()
-      .setDescription(`🛑 | **Stopped:** \`${channel.name}\``)
-      .setColor(client.colour);
-
-    interaction.editReply({ embeds: [embed] });
+    reply(interaction, "stop", "stop_coral", `**Stopped:** \`${channel.name}\``);
   },
 };

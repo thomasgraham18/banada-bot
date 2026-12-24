@@ -1,4 +1,5 @@
-const { EmbedBuilder, SlashCommandBuilder } = require("discord.js");
+const { SlashCommandBuilder } = require("discord.js");
+const { reply } = require("../reply");
 
 /**
  * @description Shuffle the queue
@@ -35,10 +36,6 @@ module.exports = {
 
     await queue.shuffle();
 
-    const embed = new EmbedBuilder()
-      .setColor(client.colour)
-      .setDescription(`🔀 | **Songs have been shuffled**`);
-
-    interaction.editReply({ embeds: [embed] });
+    reply(interaction, "order", "shuffle_violet", "**Songs have been shuffled**");
   },
 };

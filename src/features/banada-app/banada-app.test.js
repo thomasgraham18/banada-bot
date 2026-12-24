@@ -7,6 +7,25 @@ const path = require("path");
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "banada-app-test-"));
 delete process.env.BANADA_TOKEN;
 const service = require("./service");
+const cards = require("../../core/cards");
+
+// The pictures are pretended to be there, so these don't depend on the files.
+cards.has = () => true;
+
+/** What a card says and shows. */
+function read(card) {
+  const out = { texts: [], pictures: [], thumbnails: [] };
+  const walk = (c) => {
+    if (c.content !== undefined) out.texts.push(c.content);
+    for (const item of c.items ?? []) out.pictures.push(item.media.url);
+    if (c.accessory) out.thumbnails.push(c.accessory.media.url);
+    for (const child of c.components ?? []) walk(child);
+  };
+  const json = typeof card.toJSON === "function" ? card.toJSON() : card;
+  walk(json);
+  return { ...out, text: out.texts.join("\n"), colour: json.accent_color };
+}
+const sentText = (message) => message.components.map((c) => read(c).text).join("\n");
 
 test("announcements are checked and trimmed", () => {
   assert.throws(() => service.parseAnnouncement({}), /pack is missing/);
@@ -15,24 +34,25 @@ test("announcements are checked and trimmed", () => {
   assert.equal(a.kind, "mods");
   assert.equal(a.notes.length, 3500);
   assert.equal(a.test, false);
-  const embed = service.announcementEmbed(service.parseAnnouncement({ pack: "Minecraft", version: "2", kind: "minecraft", notes: "Added Create" }), "22D3EE").toJSON();
-  assert.match(embed.title, /Minecraft 2 is out/);
-  assert.match(embed.description, /Added Create/);
+  const card = read(service.announcementCard(service.parseAnnouncement({ pack: "Minecraft", version: "2", kind: "minecraft", notes: "Added Create" })));
+  assert.equal(card.texts[0], "## Minecraft 2 is out");
+  assert.equal(card.texts[1], "Added Create");
+  assert.match(card.texts.at(-1), /^-# Banada • <t:\d+:f>$/);
 });
 
 test("a new buddy is welcomed without pinging anyone", async () => {
   assert.throws(() => service.parseHatch({ buddy: "Pixel" }), /species is missing/);
-  const say = (body) => service.hatchEmbed(service.parseHatch(body)).toJSON();
+  const say = (body) => read(service.hatchCard(service.parseHatch(body)));
   const fox = { friend: "Sam", buddy: "Pixel", species: "arctic fox", color: "violet", count: 5 };
   assert.equal(
-    say(fox).description,
+    say(fox).texts[0],
     "Sam just moved in, and a violet arctic fox followed them. Its name is **Pixel**. That makes 5 buddies in the igloo."
   );
-  assert.equal(say(fox).title, undefined);
-  assert.match(say({ ...fox, friend: "", color: "amber", count: 1 }).description, /^A new friend .* an amber arctic fox .* first buddy/);
-  assert.match(say({ ...fox, aura: "Night curtain" }).description, /\*\*Pixel\*\*\. Its aura: \*\*Night curtain\*\*\. That makes 5/);
+  assert.doesNotMatch(say(fox).text, /#{2,3} /);
+  assert.match(say({ ...fox, friend: "", color: "amber", count: 1 }).text, /^A new friend .* an amber arctic fox .* first buddy/);
+  assert.match(say({ ...fox, aura: "Night curtain" }).text, /\*\*Pixel\*\*\. Its aura: \*\*Night curtain\*\*\. That makes 5/);
   // Nobody's is rarer than another's.
-  assert.equal(say({ ...fox, aurora: true }).title, undefined);
+  assert.doesNotMatch(say({ ...fox, aurora: true }).text, /#{2,3} /);
 
   let sent;
   const channel = { isTextBased: () => true, send: async (m) => ((sent = m), { id: "9" }) };
@@ -42,24 +62,32 @@ test("a new buddy is welcomed without pinging anyone", async () => {
   assert.deepEqual(await service.hatch(client, { ...fox, buddy: "@everyone" }), { ok: true, messageId: "9" });
   assert.deepEqual(sent.allowedMentions, { parse: [] });
   await service.announce(client, { pack: "Minecraft" });
-  assert.match(sent.embeds[0].toJSON().title, /Minecraft is out/);
+  assert.match(sentText(sent), /Minecraft is out/);
   service.setChannel(null, null);
 });
 
 test("a buddy that grew up or achieved something is told without pinging anyone", async () => {
   assert.throws(() => service.parseBuddyNews({ buddy: "Pixel" }), /missing/);
-  const say = (body) => service.buddyNewsEmbed(service.parseBuddyNews(body)).toJSON();
+  const say = (body) => read(service.buddyNewsCard(service.parseBuddyNews(body)));
   const fox = { friend: "Sam", buddy: "Pixel", species: "arctic fox", color: "violet", picture: "fox-violet-amber" };
   const handy = { name: "Handy", how: "Used three different tools" };
-  const grew = say({ ...fox, stage: { name: "Elder", how: "Its aura burns brighter." } });
-  assert.match(grew.title, /Pixel grew up!/);
-  assert.equal(grew.description, "Sam's violet arctic fox **Pixel** is an **Elder** now. Its aura burns brighter.");
-  assert.match(grew.thumbnail.url, /assets\/buddies\/fox-violet-amber\.png$/);
+  const grew = say({ ...fox, stage: { name: "Elder fox", how: "Its aura burns brighter." } });
+  assert.equal(grew.texts[0], "### Pixel grew up!\nSam's violet arctic fox **Pixel** is an **Elder fox** now. Its aura burns brighter.");
+  assert.match(grew.pictures[0], /cards\/buddies\/fox-violet-4\.webp$/);
+  assert.deepEqual(grew.thumbnails, []);
+  assert.equal(grew.colour, cards.COLOURS.amber);
+  // An unknown stage: the small drawing instead of a picture.
+  const odd = say({ ...fox, stage: { name: "Elder" } });
+  assert.deepEqual(odd.pictures, []);
+  assert.match(odd.thumbnails[0], /assets\/buddies\/3d\/fox-violet-amber\.png$/);
   const one = say({ ...fox, picture: "../../x", achievements: [handy] });
-  assert.equal(one.title, undefined);
-  assert.equal(one.thumbnail, undefined);
-  assert.equal(one.description, "Sam's violet arctic fox **Pixel** earned an achievement:\n🏅 **Handy** · Used three different tools");
-  assert.match(say({ ...fox, stage: { name: "Grown" }, achievements: [handy, handy] }).description, /It also earned 2 achievements/);
+  assert.deepEqual(one.pictures, []);
+  assert.deepEqual(one.thumbnails, []);
+  assert.equal(one.texts[0], "Sam's violet arctic fox **Pixel** earned an achievement:\n🏅 **Handy** · Used three different tools");
+  const earned = say({ ...fox, achievements: [handy] });
+  assert.deepEqual(earned.pictures, []);
+  assert.equal(earned.thumbnails.length, 1);
+  assert.match(say({ ...fox, stage: { name: "Grown fox" }, achievements: [handy, handy] }).text, /It also earned 2 achievements/);
 
   let sent;
   const channel = { isTextBased: () => true, send: async (m) => ((sent = m), { id: "9" }) };
@@ -140,11 +168,11 @@ test("only members of the owner's server are members", async () => {
 test("a new Banada is announced as the app, not as a pack", () => {
   const a = service.parseAnnouncement({ pack: "Banada", version: "0.21.0", kind: "app", notes: "- A shorter sidebar." });
   assert.equal(a.kind, "app");
-  const embed = service.announcementEmbed(a, "22D3EE").toJSON();
-  assert.equal(embed.title, "🎉 Banada 0.21.0 is out");
-  assert.match(embed.description, /A shorter sidebar/);
-  assert.match(embed.description, /offers the new version/);
-  assert.doesNotMatch(embed.description, /press \*\*Update\*\*/);
+  const card = read(service.announcementCard(a));
+  assert.equal(card.texts[0], "## Banada 0.21.0 is out");
+  assert.match(card.text, /A shorter sidebar/);
+  assert.match(card.text, /offers the new version/);
+  assert.doesNotMatch(card.text, /press \*\*Update\*\*/);
 });
 
 test("the server's roles are listed highest first, marked when members can take them", async () => {
@@ -276,7 +304,9 @@ test("game night posts ping nobody and only change the bot's own post", async ()
   assert.deepEqual(await service.night(client, { text: "Game night! @everyone" }), { ok: true, messageId: "333333333333333333" });
   assert.deepEqual(sent[0].allowedMentions, { parse: [] });
   assert.equal((await service.night(client, { text: "moved", edit: old.id })).messageId, old.id);
-  assert.equal(edited[0].content, "moved");
+  assert.equal(edited[0].content, null);
+  assert.deepEqual(edited[0].embeds, []);
+  assert.equal(sentText(edited[0]), "moved");
   await service.night(client, { text: "gone", edit: "444444444444444444" });
   assert.equal(sent.length, 2);
   service.setChannel(null, null);

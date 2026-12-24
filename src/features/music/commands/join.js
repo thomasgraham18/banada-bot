@@ -1,4 +1,5 @@
-const { EmbedBuilder, SlashCommandBuilder } = require("discord.js");
+const { SlashCommandBuilder } = require("discord.js");
+const { reply } = require("../reply");
 
 /**
  * @description Join the voice channel
@@ -24,10 +25,6 @@ module.exports = {
 
     await client.distube.voices.join(interaction.member.voice.channel);
 
-    const embed = new EmbedBuilder()
-      .setColor(client.colour)
-      .setDescription(`🤟 | **Joined:** \`${channel.name}\``);
-
-    interaction.editReply({ embeds: [embed] });
+    reply(interaction, "add", "play_mint", `**Joined:** \`${channel.name}\``);
   },
 };

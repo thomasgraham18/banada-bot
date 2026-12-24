@@ -1,18 +1,42 @@
 const {
-  EmbedBuilder,
   SlashCommandBuilder,
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
 } = require("discord.js");
+const cards = require("../../../core/cards");
 
-const QueuePage = async (
-  message,
-  pages,
-  timeout,
-  queueLength,
-  queueDuration
-) => {
+// Titles go inside [link](url) markdown and must not fill the message.
+const title = (name) => {
+  const s = String(name ?? "Unknown").replace(/[[\]]/g, "");
+  return s.length > 60 ? `${s.slice(0, 59)}…` : s;
+};
+const entry = (song, mark = "") => {
+  const link = song.url ? `[${title(song.name)}](${song.url})` : title(song.name);
+  return `${mark}${link}${mark} \`[${song.formattedDuration}]\` • ${song.user ?? ""}`;
+};
+
+/**
+ * One page of the queue as a card.
+ * @param {{ guild: string, thumbnail?: string, current: string, rest: string, footer: string }} page
+ * @param {ActionRowBuilder} [row] the page buttons
+ */
+const buildPage = ({ guild, thumbnail, current, rest, footer }, row) =>
+  cards.payload(
+    cards.card({
+      colour: cards.COLOURS.cyan,
+      parts: [
+        { text: `-# Queue - ${guild}\n**Currently Playing:**\n${current}`, thumbnail },
+        cards.SEPARATOR,
+        // Leaves room for the other blocks within Discord's text limit.
+        cards.cut(`**Rest of queue:**${rest ? `\n${rest}` : "  nothing"}`, 3400),
+        `-# ${footer}`,
+        row,
+      ],
+    })
+  );
+
+const QueuePage = async (message, pages, timeout) => {
   if (!message?.channel) throw new Error("Channel is inaccessible.");
 
   if (!pages) throw new Error("Pages are not given.");
@@ -29,17 +53,7 @@ const QueuePage = async (
 
   let page = 0;
 
-  const curPage = await message.editReply({
-    embeds: [
-      pages[page].setFooter({
-        text: `page • ${page + 1}/${
-          pages.length
-        } | ${queueLength} • songs | ${queueDuration} • total duration`,
-      }),
-    ],
-    components: [row],
-    allowedMentions: { repliedUser: false },
-  });
+  const curPage = await message.editReply(buildPage(pages[page], row));
 
   if (pages.length == 0) return;
 
@@ -57,16 +71,7 @@ const QueuePage = async (
     } else if (interaction.customId === "next") {
       page = page + 1 < pages.length ? ++page : 0;
     }
-    curPage.edit({
-      embeds: [
-        pages[page].setFooter({
-          text: `page • ${page + 1}/${
-            pages.length
-          } | ${queueLength} • songs | ${queueDuration} • total duration`,
-        }),
-      ],
-      components: [row],
-    });
+    curPage.edit(buildPage(pages[page], row));
   });
 
   collector.on("end", () => {
@@ -75,18 +80,7 @@ const QueuePage = async (
       row2.setDisabled(true)
     );
     // The message may have been deleted by the time the collector ends.
-    curPage
-      .edit({
-        embeds: [
-          pages[page].setFooter({
-            text: `page • ${page + 1}/${
-              pages.length
-            } | ${queueLength} • songs | ${queueDuration} • total duration`,
-          }),
-        ],
-        components: [disabled],
-      })
-      .catch(() => {});
+    curPage.edit(buildPage(pages[page], disabled)).catch(() => {});
   });
 
   return curPage;
@@ -133,56 +127,30 @@ module.exports = {
     const pagesNum = Math.max(1, Math.ceil((queue.songs.length - 1) / 10));
 
     const songStrings = [];
-    for (let i = 1; i < queue.songs.length; i++) {
-      const song = queue.songs[i];
-      songStrings.push(
-        `**${i}.** [${song.name}](${song.url}) \`[${song.formattedDuration}]\` • ${song.user}
-            `
-      );
-    }
+    for (let i = 1; i < queue.songs.length; i++)
+      songStrings.push(`**${i}.** ${entry(queue.songs[i])}`);
 
     const pages = [];
     for (let i = 0; i < pagesNum; i++) {
-      const str = songStrings.slice(i * 10, i * 10 + 10).join("");
-      const embed = new EmbedBuilder()
-        .setAuthor({
-          name: `Queue - ${interaction.guild.name}`,
-          iconURL: interaction.guild.iconURL() ?? undefined,
-        })
-        .setThumbnail(queue.songs[0].thumbnail)
-        .setColor(client.colour)
-        .setDescription(
-          `**Currently Playing:**\n**[${queue.songs[0].name}](${
-            queue.songs[0].url
-          })** \`[${queue.songs[0].formattedDuration}]\` • ${
-            queue.songs[0].user
-          }\n\n**Rest of queue:**${str == "" ? "  nothing" : "\n" + str}`
-        )
-        .setFooter({
-          text: `page • ${i + 1}/${pagesNum} | ${queue.songs.length} songs | ${
-            queue.formattedDuration
-          } • total duration`,
-        });
-      pages.push(embed);
+      pages.push({
+        guild: interaction.guild.name,
+        thumbnail: queue.songs[0].thumbnail,
+        current: entry(queue.songs[0], "**"),
+        rest: songStrings.slice(i * 10, i * 10 + 10).join("\n"),
+        footer: `page • ${i + 1}/${pagesNum} | ${queue.songs.length} songs | ${queue.formattedDuration} • total duration`,
+      });
     }
 
     if (!args) {
-      if (pagesNum > 1)
-        return QueuePage(
-          interaction,
-          pages,
-          60000,
-          queue.songs.length,
-          queue.formattedDuration
-        );
-      else return interaction.editReply({ embeds: [pages[0]] });
+      if (pagesNum > 1) return QueuePage(interaction, pages, 60000);
+      else return interaction.editReply(buildPage(pages[0]));
     } else {
       if (args < 1) return interaction.editReply("Page must be 1 or higher.");
       if (args > pagesNum)
         return interaction.editReply(
           `There are only ${pagesNum} pages available.`
         );
-      return interaction.editReply({ embeds: [pages[args - 1]] });
+      return interaction.editReply(buildPage(pages[args - 1]));
     }
   },
 };

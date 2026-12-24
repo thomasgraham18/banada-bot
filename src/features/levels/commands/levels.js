@@ -5,7 +5,9 @@
  * Public: rank, roles, leaderboard view, messages. Owner-only: cleanup, reset.
  * Everything else needs Manage Guild (checked at runtime by the router).
  */
-const { SlashCommandBuilder, ChannelType, EmbedBuilder, PermissionFlagsBits: P } = require("discord.js");
+const { SlashCommandBuilder, ChannelType, PermissionFlagsBits: P, escapeMarkdown } = require("discord.js");
+const cards = require("../../../core/cards");
+const icons = require("../../../utils/icons");
 const { defineCommand, ensure, embeds, guard, script, ui } = require("../../../core");
 const store = require("../db");
 const formula = require("../formula");
@@ -118,6 +120,31 @@ const rankChoices = (interaction) =>
     value: r.level,
   }));
 
+/** The card for /levels rank. `progress` comes from formula.progress(). */
+function rankCard({ name, avatar, progress: p, rank, locked }) {
+  let bar = "**Progress**\nMax level reached";
+  if (p.needed) {
+    const xp = `${fmt(p.current)} / ${fmt(p.needed)} XP`;
+    const emojis = icons.bar(p.current / p.needed, "violet");
+    bar = emojis
+      ? `-# Progress to level ${p.nextLevel}\n${emojis}\n-# ${xp}`
+      : `-# Progress to level ${p.nextLevel}\n${formula.progressBar(p.current, p.needed)} ${xp}`;
+  }
+  return cards.payload(
+    cards.card({
+      colour: cards.COLOURS.violet,
+      parts: [
+        {
+          text: `## ${escapeMarkdown(name)}\nLevel **${p.level}**\u2003Total XP **${fmt(p.xp)}**\u2003Rank **${rank}**`,
+          thumbnail: avatar,
+        },
+        bar,
+        locked && "-# Levelling is currently locked on this server.",
+      ],
+    })
+  );
+}
+
 // ---------------------------------------------------------------- handlers
 
 const handlers = {
@@ -203,21 +230,16 @@ const handlers = {
     const row = store.getMember(ctx.guild.id, user.id);
     const p = formula.progress(row?.xp ?? 0);
     const ranked = p.xp > 0;
-    const embed = new EmbedBuilder()
-      .setColor(embeds.brand(ctx.client))
-      .setAuthor({ name: member?.displayName ?? user.username, iconURL: user.displayAvatarURL({ size: 128 }) })
-      .setThumbnail(user.displayAvatarURL({ size: 256 }))
-      .addFields(
-        { name: "Level", value: `**${p.level}**`, inline: true },
-        { name: "Total XP", value: fmt(p.xp), inline: true },
-        { name: "Rank", value: ranked ? `#${store.rankOf(ctx.guild.id, p.xp)} of ${fmt(store.rankedCount(ctx.guild.id))}` : "Unranked", inline: true },
-        {
-          name: p.needed ? `Progress to level ${p.nextLevel}` : "Progress",
-          value: p.needed ? `${formula.progressBar(p.current, p.needed)} ${fmt(p.current)} / ${fmt(p.needed)} XP` : "Max level reached",
-        }
-      );
-    if (!store.settings.get(ctx.guild.id).enabled) embed.setFooter({ text: "Levelling is currently locked on this server." });
-    await ctx.reply({ embeds: [embed] });
+    const rank = ranked ? `#${store.rankOf(ctx.guild.id, p.xp)} of ${fmt(store.rankedCount(ctx.guild.id))}` : "Unranked";
+    await ctx.reply(
+      rankCard({
+        name: member?.displayName ?? user.username,
+        avatar: user.displayAvatarURL({ size: 256 }),
+        progress: p,
+        rank,
+        locked: !store.settings.get(ctx.guild.id).enabled,
+      })
+    );
   },
   roles: async (interaction, ctx) => {
     const settings = store.settings.get(ctx.guild.id);
@@ -450,3 +472,4 @@ module.exports = defineCommand({
   handlers,
   autocomplete: { update: rankChoices, remove: rankChoices },
 });
+module.exports.rankCard = rankCard;

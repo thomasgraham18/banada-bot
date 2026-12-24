@@ -1,4 +1,5 @@
-const { EmbedBuilder, SlashCommandBuilder } = require("discord.js");
+const { SlashCommandBuilder } = require("discord.js");
+const { reply } = require("../reply");
 
 /**
  * @description Skips to a certain song in the queue.
@@ -46,10 +47,6 @@ module.exports = {
 
     await queue.jump(args);
 
-    const embed = new EmbedBuilder()
-      .setColor(client.colour)
-      .setDescription(`⏭ | **Skip to:** ${args}`);
-
-    interaction.editReply({ embeds: [embed] });
+    reply(interaction, "move", "skip_cyan", `**Skip to:** ${args}`);
   },
 };

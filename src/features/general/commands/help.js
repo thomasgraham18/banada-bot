@@ -1,26 +1,16 @@
-const { EmbedBuilder, SlashCommandBuilder } = require("discord.js");
+const { SlashCommandBuilder } = require("discord.js");
+const help = require("../helpCard");
 
 /**
- * @description Enables autoplay
+ * @description List of commands
  */
 module.exports = {
-  // Slash command properties
   data: new SlashCommandBuilder()
     .setName("help")
     .setDescription("List of commands"),
 
-  // Command execution
   async execute(interaction, client) {
-
-    const embed = new EmbedBuilder()
-      .setTitle("Commands")
-      .setDescription(
-        client.commands
-          .map((cmd) => ` \r\n \`${cmd.data.name} - ${cmd.data.description}\``)
-          .join(", ")
-      )
-      .setColor(client.colour);
-
-    interaction.editReply({ embeds: [embed] });
+    const ids = await help.commandIds(client, interaction.guild);
+    await interaction.editReply(help.helpMessage(client, interaction.user.id, { ids }));
   },
 };

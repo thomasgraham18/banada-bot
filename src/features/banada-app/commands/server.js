@@ -1,5 +1,6 @@
-const { EmbedBuilder, SlashCommandBuilder } = require("discord.js");
+const { SlashCommandBuilder } = require("discord.js");
 const service = require("../service");
+const cards = require("../../../core/cards");
 
 /**
  * @description Is the Minecraft server up, and who's on? (Banada Admin tells the bot.)
@@ -9,11 +10,8 @@ module.exports = {
     .setName("server")
     .setDescription("Is the Minecraft server up, and who's playing?"),
 
-  async execute(interaction, client) {
-    const s = service.describeStatus(service.currentStatus());
-    const colours = { online: 0x34d399, offline: 0xfb7185, unknown: 0xfbbf24 };
-    const embed = new EmbedBuilder().setTitle(s.title).setColor(colours[s.state]);
-    if (s.lines.length) embed.setDescription(s.lines.join("\n"));
-    await interaction.editReply({ embeds: [embed] });
+  async execute(interaction) {
+    const card = service.serverCard(service.describeStatus(service.currentStatus()));
+    await interaction.editReply(cards.payload(card));
   },
 };

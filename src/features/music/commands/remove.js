@@ -1,4 +1,5 @@
-const { EmbedBuilder, SlashCommandBuilder } = require("discord.js");
+const { SlashCommandBuilder } = require("discord.js");
+const { reply } = require("../reply");
 
 /**
  * @description Remove a song from the queue
@@ -48,12 +49,6 @@ module.exports = {
 
     const [song] = queue.songs.splice(tracks, 1);
 
-    const embed = new EmbedBuilder()
-      .setColor(client.colour)
-      .setDescription(
-        `**Removed • [${song.name}](${song.url})** \`${song.formattedDuration}\` • ${song.user}`
-      );
-
-    interaction.editReply({ embeds: [embed] });
+    reply(interaction, "order", "queue_violet", `**Removed • [${song.name}](${song.url})** \`${song.formattedDuration}\` • ${song.user}`);
   },
 };

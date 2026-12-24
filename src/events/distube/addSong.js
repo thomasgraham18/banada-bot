@@ -1,6 +1,6 @@
-const { EmbedBuilder } = require("discord.js");
 const announce = require("../../utils/announce");
 const player = require("../../utils/player");
+const { message } = require("../../features/music/reply");
 
 /**
  * Emitted when a song is added to the queue.
@@ -9,15 +9,14 @@ const player = require("../../utils/player");
  * @param {Song} song
  */
 module.exports = async (client, queue, song) => {
-  const embed = new EmbedBuilder()
-    .setDescription(
-      `**Queued • [${song.name}](${song.url})** \`${song.formattedDuration}\` • ${
-        song.user ?? ""
-      }`
-    )
-    .setColor(client.colour);
+  const card = message(
+    "add",
+    "queue_mint",
+    `**Queued • [${song.name}](${song.url})** \`${song.formattedDuration}\` • ${song.user ?? ""}`,
+    { thumbnail: song.thumbnail }
+  );
 
-  await announce(queue, song, embed);
+  await announce(queue, song, card);
 
   // Update the "up next" list on the player panel.
   player.refresh(client, queue.id);

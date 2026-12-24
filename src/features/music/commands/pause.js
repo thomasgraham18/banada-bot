@@ -1,4 +1,5 @@
-const { EmbedBuilder, SlashCommandBuilder } = require("discord.js");
+const { SlashCommandBuilder } = require("discord.js");
+const { reply } = require("../reply");
 
 /**
  * @description Pause the song
@@ -36,19 +37,11 @@ module.exports = {
     if (queue.paused) {
       await queue.resume();
 
-      const embed = new EmbedBuilder()
-        .setColor(client.colour)
-        .setDescription(`⏯ | **Song:**  \`Resumed\``);
-
-      interaction.editReply({ embeds: [embed] });
+      reply(interaction, "move", "play_cyan", "**Song:**  `Resumed`");
     } else {
       await queue.pause();
 
-      const embed = new EmbedBuilder()
-        .setColor(client.colour)
-        .setDescription(`⏸️ | **Song:**  \`Paused\``);
-
-      interaction.editReply({ embeds: [embed] });
+      reply(interaction, "level", "pause_amber", "**Song:**  `Paused`");
     }
   },
 };

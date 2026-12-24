@@ -1,4 +1,5 @@
-const { EmbedBuilder, SlashCommandBuilder } = require("discord.js");
+const { SlashCommandBuilder } = require("discord.js");
+const { reply } = require("../reply");
 
 /**
  * @description Clears the queue
@@ -36,10 +37,6 @@ module.exports = {
     await queue.songs.splice(1, queue.songs.length);
 
     // Embed
-    const embed = new EmbedBuilder()
-      .setDescription(`🍁 | *Queue has been:* \`Cleared\``)
-      .setColor(client.colour);
-
-    interaction.editReply({ embeds: [embed] });
+    reply(interaction, "order", "queue_violet", "*Queue has been:* `Cleared`");
   },
 };

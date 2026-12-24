@@ -1,4 +1,5 @@
-const { EmbedBuilder, SlashCommandBuilder } = require("discord.js");
+const { SlashCommandBuilder } = require("discord.js");
+const { reply } = require("../reply");
 
 /**
  * @description Enables autoplay
@@ -37,19 +38,11 @@ module.exports = {
     if (!queue.autoplay) {
       await queue.toggleAutoplay();
 
-      const embed = new EmbedBuilder()
-        .setColor(client.colour)
-        .setDescription(`📻 | **Autoplay has been:** \`Activated\``);
-
-      interaction.editReply({ embeds: [embed] });
+      reply(interaction, "order", "autoplay_violet", "**Autoplay has been:** `Activated`");
     } else {
       await queue.toggleAutoplay();
 
-      const embed = new EmbedBuilder()
-        .setColor(client.colour)
-        .setDescription(`📻 | **Autoplay has been:** \`Deactivated\``);
-
-      interaction.editReply({ embeds: [embed] });
+      reply(interaction, "order", "autoplay_violet", "**Autoplay has been:** `Deactivated`");
     }
   },
 };

@@ -1,4 +1,5 @@
-const { EmbedBuilder, SlashCommandBuilder } = require("discord.js");
+const { SlashCommandBuilder } = require("discord.js");
+const { reply } = require("../reply");
 
 /**
  * @description Skip the current song
@@ -33,19 +34,11 @@ module.exports = {
       );
 
     if (queue.songs.length === 1 && queue.autoplay === false) {
-      const embed = new EmbedBuilder()
-        .setColor(client.colour)
-        .setDescription("🚨 | **There are no songs in queue**");
-
-      interaction.editReply({ embeds: [embed] });
+      reply(interaction, "stop", "dot_coral", "**There are no songs in queue**");
     } else {
       await queue.skip();
 
-      const embed = new EmbedBuilder()
-        .setColor(client.colour)
-        .setDescription("⏭ | **Song:**  `Skipped`");
-
-      interaction.editReply({ embeds: [embed] });
+      reply(interaction, "move", "skip_cyan", "**Song:**  `Skipped`");
     }
   },
 };

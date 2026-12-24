@@ -1,4 +1,5 @@
-const { EmbedBuilder } = require("discord.js");
+const cards = require("../../core/cards");
+const icons = require("../../utils/icons");
 
 /**
  * Emitted when DisTube hits an error while playing.
@@ -11,14 +12,13 @@ const { EmbedBuilder } = require("discord.js");
 module.exports = async (client, error, queue, song) => {
   console.error(`[DisTube] Error in guild ${queue?.id ?? "unknown"}:`, error);
 
-  const embed = new EmbedBuilder()
-    .setTitle("** ⁉️ Error occured **")
-    .setColor(0xff0000)
-    .setDescription(
-      `${song?.name ? `**${song.name}**\n` : ""}${String(
-        error?.message ?? error
-      ).slice(0, 3900)}`
-    );
+  const card = cards.card({
+    colour: cards.COLOURS.coral,
+    parts: [
+      `### ${icons.text("dot_coral")} Error occured`,
+      `${song?.name ? `**${song.name}**\n` : ""}${String(error?.message ?? error).slice(0, 3500)}`,
+    ],
+  });
 
-  await queue?.textChannel?.send({ embeds: [embed] }).catch(() => {});
+  await queue?.textChannel?.send(cards.payload(card)).catch(() => {});
 };

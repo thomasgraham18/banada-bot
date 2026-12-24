@@ -1,4 +1,5 @@
-const { EmbedBuilder, SlashCommandBuilder } = require("discord.js");
+const { SlashCommandBuilder } = require("discord.js");
+const { reply } = require("../reply");
 
 /**
  * @description Replay the current song
@@ -34,10 +35,6 @@ module.exports = {
       );
     await queue.seek(0);
 
-    const embed = new EmbedBuilder()
-      .setColor(client.colour)
-      .setDescription("🔁 | **Song:**  `Replay`");
-
-    interaction.editReply({ embeds: [embed] });
+    reply(interaction, "move", "previous_cyan", "**Song:**  `Replay`");
   },
 };

@@ -20,6 +20,10 @@ const { ChannelType, EmbedBuilder, PermissionsBitField, escapeMarkdown } = requi
 const { randomBytes } = require("crypto");
 const store = require("../../utils/store");
 const features = require("../../handlers/features");
+const cards = require("../../core/cards");
+const icons = require("../../utils/icons");
+// What each species calls its four ages, youngest first.
+const STAGES = require("./stages.json");
 
 const FILE = "banada-app";
 
@@ -115,21 +119,34 @@ function parseAnnouncement(body) {
   };
 }
 
-const KIND_ICON = { minecraft: "⛏️", mods: "🧩", files: "📁", app: "🎉" };
 // The app itself offers its own update; a pack has an Update button.
 const HOW_TO_GET = { app: "Open **Banada** and it offers the new version." };
 
-function announcementEmbed(a, colour) {
-  const title = `${KIND_ICON[a.kind]} ${a.pack}${a.version ? ` ${a.version}` : ""} is out`;
-  const lines = [];
-  if (a.notes) lines.push(a.notes);
-  lines.push(a.notes ? "" : null, HOW_TO_GET[a.kind] ?? "Open **Banada** and press **Update** to get it.");
-  return new EmbedBuilder()
-    .setTitle(a.test ? `Test: ${title}` : title)
-    .setDescription(lines.filter((l) => l !== null).join("\n"))
-    .setColor(parseInt(colour, 16) || 0x22d3ee)
-    .setFooter({ text: a.game && a.game !== a.pack ? `Banada · ${a.game}` : "Banada" })
-    .setTimestamp(new Date());
+function announcementCard(a, now = Date.now()) {
+  const title = `${a.pack}${a.version ? ` ${a.version}` : ""} is out`;
+  const footer = a.game && a.game !== a.pack ? `Banada · ${a.game}` : "Banada";
+  return cards.card({
+    colour: cards.COLOURS.violet,
+    picture: "update.jpg",
+    parts: [
+      `## ${a.test ? `Test: ${title}` : title}`,
+      // Leaves room for the title, footer and ping within Discord's text limit.
+      a.notes && cards.cut(a.notes, 3500),
+      a.notes && cards.SEPARATOR,
+      HOW_TO_GET[a.kind] ?? "Open **Banada** and press **Update** to get it.",
+      `-# ${footer} • ${cards.time(now)}`,
+    ],
+  });
+}
+
+/** The post for a publish: the card, with the ping role's mention above it. */
+function announcementMessage(a, roleId) {
+  const card = announcementCard(a);
+  if (!roleId || a.test) return cards.payload(card);
+  return {
+    ...cards.payload(cards.text(`<@&${roleId}>`), card),
+    allowedMentions: { parse: [], roles: [roleId] },
+  };
 }
 
 /** The updates channel, or a message the admin can show. */
@@ -145,23 +162,39 @@ async function announce(client, body) {
   const a = parseAnnouncement(body);
   const channel = await updatesChannel(client);
   const { channelId, roleId } = settings();
-  const message = await channel.send({
-    content: roleId && !a.test ? `<@&${roleId}>` : undefined,
-    embeds: [announcementEmbed(a, client.settings?.colour)],
-    allowedMentions: { roles: roleId && !a.test ? [roleId] : [] },
-  });
+  const message = await channel.send(announcementMessage(a, roleId));
   return { ok: true, channel: channel.name ?? channelId, messageId: message.id };
 }
 
 // ---------------------------------------------------------------- new buddies
 
 // The buddies' pictures, in the app's public repository ("fox-violet-amber.png").
-const PICTURES = "https://raw.githubusercontent.com/thomasgraham18/banada-app/main/assets/buddies/";
+const PICTURES = "https://raw.githubusercontent.com/thomasgraham18/banada-app/main/assets/buddies/3d/";
 
-/** The buddy's picture, or null for an older server that doesn't say (or nonsense). */
-function picture(body) {
+/** "species-glow-accent", or null for an older server that doesn't say (or nonsense). */
+function pictureName(body) {
   const name = text(body?.picture, 60);
-  return /^[a-z]+-[a-z]+-[a-z]+$/.test(name) ? `${PICTURES}${name}.png` : null;
+  return /^[a-z]+-[a-z]+-[a-z]+$/.test(name) ? name : null;
+}
+
+/** The buddy's picture, or null. */
+function picture(body) {
+  const name = pictureName(body);
+  return name ? `${PICTURES}${name}.png` : null;
+}
+
+/** The card picture (in assets/cards) of this buddy at stage 1 to 4, or null. */
+function stageArt(name, stage) {
+  if (!name || !stage) return null;
+  const [species, glow] = name.split("-");
+  const file = `buddies/${species}-${glow}-${stage}.webp`;
+  return cards.has(file) ? file : null;
+}
+
+/** 1 to 4 for a stage's display name, or 0 for an unknown stage. */
+function stageNumber(name, stage) {
+  const species = name?.split("-")[0];
+  return species && Object.hasOwn(STAGES, species) ? STAGES[species].indexOf(stage) + 1 : 0;
 }
 
 /** Checks a hatched buddy from Banada's site server. */
@@ -177,22 +210,27 @@ function parseHatch(body) {
     color: text(body?.color, 20),
     aura: text(body?.aura, 40),
     picture: picture(body),
+    art: pictureName(body),
     count: Number.isInteger(count) && count > 0 && count < 10000 ? count : 1,
   };
 }
 
 const HATCH_COLOUR = { cyan: 0x7ff0ff, mint: 0x5ef2c2, amber: 0xffb36b, violet: 0xb49cff };
 
-function buddyEmbed(b) {
-  return new EmbedBuilder()
-    .setColor(HATCH_COLOUR[b.color] ?? 0x7ff0ff)
-    .setThumbnail(b.picture)
-    .setFooter({ text: "Banada" })
-    .setTimestamp(new Date());
+/** A buddy's card: the big picture when there is one, else its small drawing beside the words. */
+function buddyCard(b, { art, colour, title, body }) {
+  return cards.card({
+    colour: colour ?? HATCH_COLOUR[b.color] ?? 0x7ff0ff,
+    picture: art,
+    parts: [
+      { text: [title, body].filter(Boolean).join("\n"), thumbnail: art ? null : b.picture },
+      `-# Banada • ${cards.time()}`,
+    ],
+  });
 }
 
 /** "Sam just moved in, and a violet arctic fox followed them. Its name is Pixel. Its aura: Night curtain." */
-function hatchEmbed(h) {
+function hatchCard(h) {
   const words = escapeMarkdown(`${h.color} ${h.species}`.trim());
   const article = /^[aeiou]/i.test(words) ? "an" : "a";
   const friend = h.friend ? escapeMarkdown(h.friend) : "A new friend";
@@ -200,14 +238,14 @@ function hatchEmbed(h) {
   // Every buddy has one. An older server doesn't say.
   const aura = h.aura ? ` Its aura: **${escapeMarkdown(h.aura)}**.` : "";
   const what = `${friend} just moved in, and ${article} ${words} followed them. Its name is **${escapeMarkdown(h.buddy)}**.${aura} ${igloo}`;
-  return buddyEmbed(h).setDescription(what);
+  return buddyCard(h, { art: stageArt(h.art, 1), body: what });
 }
 
 async function hatch(client, body) {
   const h = parseHatch(body);
   const channel = await updatesChannel(client);
   // Pings nobody, whatever a name says.
-  const message = await channel.send({ embeds: [hatchEmbed(h)], allowedMentions: { parse: [] } });
+  const message = await channel.send(cards.payload(hatchCard(h)));
   return { ok: true, messageId: message.id };
 }
 
@@ -225,13 +263,14 @@ function parseBuddyNews(body) {
     friend: text(body?.friend, 40),
     color: text(body?.color, 20),
     picture: picture(body),
+    art: pictureName(body),
     stage: stage.name ? stage : null,
     achievements,
   };
 }
 
 /** "Pixel grew up!" and "Sam's violet arctic fox earned an achievement." */
-function buddyNewsEmbed(n) {
+function buddyNewsCard(n) {
   const name = `**${escapeMarkdown(n.buddy)}**`;
   const kind = escapeMarkdown(`${n.color} ${n.species}`.trim()) || "buddy";
   const who = `${n.friend ? `${escapeMarkdown(n.friend)}'s` : "A friend's"} ${kind} ${name}`;
@@ -242,18 +281,47 @@ function buddyNewsEmbed(n) {
     lines.push(`${n.stage ? "It also" : who} earned ${count}:`);
     lines.push(...n.achievements.map((a) => `🏅 **${escapeMarkdown(a.name)}**${a.how ? ` · ${escapeMarkdown(a.how)}` : ""}`));
   }
-  const embed = buddyEmbed(n).setDescription(lines.join("\n"));
-  return n.stage ? embed.setTitle(`${n.stage.name.startsWith("Elder") ? "🌌" : "🎉"} ${escapeMarkdown(n.buddy)} grew up!`) : embed;
+  const body = lines.join("\n");
+  // Achievements alone get the small drawing, not a big picture.
+  if (!n.stage) return buddyCard(n, { body });
+  return buddyCard(n, {
+    art: stageArt(n.art, stageNumber(n.art, n.stage.name)),
+    colour: cards.COLOURS.amber,
+    title: `### ${escapeMarkdown(n.buddy)} grew up!`,
+    body,
+  });
 }
 
 async function buddyNews(client, body) {
   const n = parseBuddyNews(body);
   const channel = await updatesChannel(client);
-  const message = await channel.send({ embeds: [buddyNewsEmbed(n)], allowedMentions: { parse: [] } });
+  const message = await channel.send(cards.payload(buddyNewsCard(n)));
   return { ok: true, messageId: message.id };
 }
 
 // ---------------------------------------------------------------- game night
+
+/** Banada sends Game Night as plain sentences; this lays them out. */
+function nightCard(words) {
+  const colour = cards.COLOURS.amber;
+  const called = /^Game night!\s*/.exec(words);
+  if (called)
+    return cards.card({ colour, picture: "night.jpg", parts: ["### Game night!", words.slice(called[0].length)] });
+
+  if (/\b(wears|share) the Night Crown\b/.test(words)) {
+    const at = words.lastIndexOf(" At the table:");
+    const head = at < 0 ? words : words.slice(0, at);
+    const table = at < 0 ? "" : words.slice(at + 1);
+    return cards.card({
+      colour,
+      picture: "won.jpg",
+      parts: [`${icons.text("crown")} **${head}**`, table && cards.SEPARATOR, table && `-# ${table}`],
+    });
+  }
+
+  // Called off (or words this bot doesn't know yet).
+  return cards.card({ colour, parts: [words] });
+}
 
 /**
  * Banada's Game Night: the announcement, or who won. `edit` is the id of an
@@ -265,11 +333,11 @@ async function night(client, body) {
   if (!content) throw new Error("text is missing.");
   const channel = await updatesChannel(client);
   const edit = text(body?.edit, 30);
-  const post = { content, allowedMentions: { parse: [] } };
+  const post = cards.payload(nightCard(content));
   if (SNOWFLAKE.test(edit)) {
     const old = await channel.messages.fetch(edit).catch(() => null);
     if (old?.author?.id === client.user.id) {
-      await old.edit(post);
+      await old.edit(cards.asEdit(post));
       return { ok: true, messageId: old.id };
     }
   }
@@ -534,6 +602,30 @@ function describeStatus(status, now = Date.now()) {
 
 const currentStatus = () => lastStatus;
 
+const STATUS_LOOK = {
+  online: { colour: cards.COLOURS.mint, dot: "dot_mint", picture: "server.jpg" },
+  offline: { colour: cards.COLOURS.coral, dot: "dot_coral" },
+  unknown: { colour: cards.COLOURS.amber, dot: "dot_amber" },
+};
+
+/** What /server shows, from describeStatus(). */
+function serverCard({ state, title, lines }) {
+  const look = STATUS_LOOK[state];
+  // The dot takes the place of the title's emoji.
+  const heading = `### ${icons.text(look.dot)} ${title.replace(/^\S+\s+/, "")}`;
+  const [first, ...rest] = lines;
+  return cards.card({
+    colour: look.colour,
+    picture: look.picture,
+    parts: [
+      heading,
+      first,
+      rest.length > 0 && cards.SEPARATOR,
+      rest.length > 0 && rest.map((l) => `-# ${l}`).join("\n"),
+    ],
+  });
+}
+
 module.exports = {
   picture,
   linkToken,
@@ -541,15 +633,17 @@ module.exports = {
   updateSettings,
   setChannel,
   parseAnnouncement,
-  announcementEmbed,
+  announcementCard,
+  announcementMessage,
   announce,
   parseHatch,
-  hatchEmbed,
+  hatchCard,
   hatch,
   parseBuddyNews,
-  buddyNewsEmbed,
+  buddyNewsCard,
   buddyNews,
   night,
+  nightCard,
   homeGuild,
   member,
   members,
@@ -564,5 +658,6 @@ module.exports = {
   setStatus,
   describeStatus,
   currentStatus,
+  serverCard,
   STATUS_STALE_MS,
 };

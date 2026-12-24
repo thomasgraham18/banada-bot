@@ -1,4 +1,5 @@
-const { EmbedBuilder, SlashCommandBuilder } = require("discord.js");
+const { SlashCommandBuilder } = require("discord.js");
+const { reply } = require("../reply");
 
 /**
  * @description Foward time in the current song
@@ -48,13 +49,7 @@ module.exports = {
       if (queue.currentTime + 10 < song.duration) {
         await queue.seek(queue.currentTime + 10);
 
-        const embed = new EmbedBuilder()
-          .setDescription(
-            `⏭ | **Forwarded to:** \`${queue.formattedCurrentTime}\``
-          )
-          .setColor(client.colour);
-
-        interaction.editReply({ embeds: [embed] });
+        reply(interaction, "level", "skip_amber", `**Forwarded to:** \`${queue.formattedCurrentTime}\``);
       } else {
         interaction.editReply(`Cannot forward beyond the song's duration.`);
       }
@@ -63,11 +58,7 @@ module.exports = {
       await queue.seek(queue.currentTime + value);
 
       // Embed
-      const embed = new EmbedBuilder()
-        .setDescription(`⏭ | *Forwarded to:* \`${queue.formattedCurrentTime}\``)
-        .setColor(client.colour);
-
-      interaction.editReply({ embeds: [embed] });
+      reply(interaction, "level", "skip_amber", `*Forwarded to:* \`${queue.formattedCurrentTime}\``);
     } else {
       interaction.editReply(`Cannot forward beyond the song's duration.`);
     }

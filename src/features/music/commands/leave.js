@@ -1,4 +1,5 @@
-const { EmbedBuilder, SlashCommandBuilder } = require("discord.js");
+const { SlashCommandBuilder } = require("discord.js");
+const { reply } = require("../reply");
 
 /**
  * @description Leave the voice channel
@@ -29,10 +30,6 @@ module.exports = {
 
     await client.distube.voices.leave(interaction.guild);
 
-    const embed = new EmbedBuilder()
-      .setDescription(`💨 | **Left:** \`${channel.name}\``)
-      .setColor(client.colour);
-
-    interaction.editReply({ embeds: [embed] });
+    reply(interaction, "stop", "stop_coral", `**Left:** \`${channel.name}\``);
   },
 };

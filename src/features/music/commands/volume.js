@@ -1,4 +1,5 @@
-const { EmbedBuilder, SlashCommandBuilder } = require("discord.js");
+const { SlashCommandBuilder } = require("discord.js");
+const { volume: volumeReply } = require("../reply");
 
 /**
  * @description Change the volume
@@ -45,11 +46,7 @@ module.exports = {
 
     // If no volume is provided, return the current volume
     if (volume === null) {
-      const embed = new EmbedBuilder()
-        .setColor(client.colour)
-        .setDescription(`Current **volume** : \`${queue.volume}\`%`);
-
-      return interaction.editReply({ embeds: [embed] });
+      return volumeReply(interaction, `Current **volume** : \`${queue.volume}\`%`, queue.volume);
     }
 
     if (volume < 0 || volume > 200)
@@ -57,10 +54,6 @@ module.exports = {
 
     await queue.setVolume(volume);
 
-    const embed = new EmbedBuilder()
-      .setColor(client.colour)
-      .setDescription(`🔊 | **Changed volume to:** \`${volume}\`%`);
-
-    interaction.editReply({ embeds: [embed] });
+    volumeReply(interaction, `**Changed volume to:** \`${volume}\`%`, volume);
   },
 };

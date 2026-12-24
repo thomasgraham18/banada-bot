@@ -1,4 +1,5 @@
-const { EmbedBuilder, SlashCommandBuilder } = require("discord.js");
+const { SlashCommandBuilder } = require("discord.js");
+const { reply } = require("../reply");
 
 /**
  * @description Seek time in the current song
@@ -46,10 +47,6 @@ module.exports = {
 
     await queue.seek(value);
 
-    const embed = new EmbedBuilder()
-      .setDescription(`⏭ | **Seeked to:** \`${value}\` seconds in the song.`)
-      .setColor(client.colour);
-
-    interaction.editReply({ embeds: [embed] });
+    reply(interaction, "level", "skip_amber", `**Seeked to:** \`${value}\` seconds in the song.`);
   },
 };

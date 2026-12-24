@@ -19,19 +19,15 @@ const {
   ActionRowBuilder,
   ButtonBuilder,
   ButtonStyle,
-  ContainerBuilder,
   MessageFlags,
   Routes,
-  SectionBuilder,
-  SeparatorBuilder,
-  TextDisplayBuilder,
-  ThumbnailBuilder,
 } = require("discord.js");
 const { RepeatMode, formatDuration } = require("distube");
 const icons = require("./icons");
+const cards = require("../core/cards");
 
 const ID_PREFIX = "np:";
-const BAR_LENGTH = 18;
+const BAR_LENGTH = 18; // the text bar, used when the bar emojis are missing
 const UP_NEXT_COUNT = 3;
 const QUEUE_LIST_COUNT = 15;
 const MAX_VOLUME = 200;
@@ -44,8 +40,6 @@ const panels = new Map();
 
 // ---------------------------------------------------------------- helpers
 
-const text = (content) => new TextDisplayBuilder().setContent(content);
-
 // Titles go inside [link](url) markdown, so brackets would break the link.
 const clean = (value, max = 80) => {
   const name = String(value ?? "Unknown").replace(/[[\]]/g, "");
@@ -55,20 +49,21 @@ const clean = (value, max = 80) => {
 const songLink = (song, max) =>
   song.url ? `[${clean(song.name, max)}](${song.url})` : clean(song.name, max);
 
-const accentColour = (client) => {
-  const colour = parseInt(client.colour, 16);
-  return Number.isNaN(colour) ? 0x580476 : colour;
-};
-
-function progressLine(queue, song) {
-  if (song.isLive || !song.duration) return "🔴 **LIVE**";
+/** The progress bar and the status line under it, as one block of text. */
+function progressText(queue, song, colour) {
+  const status = statusLine(queue);
+  if (song.isLive || !song.duration) return `🔴 **LIVE**\n-# ${status}`;
 
   const ratio = Math.min(1, Math.max(0, queue.currentTime / song.duration));
+  const emojiBar = icons.bar(ratio, colour);
+  if (emojiBar)
+    return `${emojiBar}\n-# ${formatDuration(queue.currentTime)} / ${song.formattedDuration}  •  ${status}`;
+
   const position = Math.min(BAR_LENGTH - 1, Math.floor(ratio * BAR_LENGTH));
   const bar =
     "━".repeat(position) + "●" + "─".repeat(BAR_LENGTH - 1 - position);
 
-  return `\`${formatDuration(queue.currentTime)}\` ${bar} \`${song.formattedDuration}\``;
+  return `\`${formatDuration(queue.currentTime)}\` ${bar} \`${song.formattedDuration}\`\n-# ${status}`;
 }
 
 function statusLine(queue) {
@@ -87,10 +82,11 @@ function statusLine(queue) {
 }
 
 // `icon` is a name from utils/icons.js (custom icon, or emoji as fallback).
-const button = (id, icon, { active = false, danger = false, disabled = false } = {}) =>
+// Grey buttons wear the tinted icon; green and red ones keep the white one.
+const button = (id, icon, { tint, active = false, danger = false, disabled = false } = {}) =>
   new ButtonBuilder()
     .setCustomId(ID_PREFIX + id)
-    .setEmoji(icons.get(icon))
+    .setEmoji(icons.get(active || danger || !tint ? icon : `${icon}_${tint}`))
     .setStyle(
       danger
         ? ButtonStyle.Danger
@@ -106,91 +102,77 @@ const button = (id, icon, { active = false, danger = false, disabled = false } =
 function buildPlayer(client, queue) {
   const song = queue.songs[0];
   const upcoming = queue.songs.slice(1);
+  const colour = queue.paused ? "amber" : "cyan";
 
   const heading = [
-    `-# ${queue.paused ? "⏸  PAUSED" : "▶  NOW PLAYING"}`,
+    `-# ${queue.paused ? `${icons.text("pause_amber")}  PAUSED` : `${icons.text("playing")}  NOW PLAYING`}`,
     `### ${songLink(song)}`,
     [song.uploader?.name, song.user ? `Requested by ${song.user}` : null]
       .filter(Boolean)
-      .join("  •  ") || "​",
+      .join("  •  ") || "\u200b",
   ].join("\n");
 
-  const container = new ContainerBuilder().setAccentColor(accentColour(client));
-
-  if (song.thumbnail) {
-    container.addSectionComponents(
-      new SectionBuilder()
-        .addTextDisplayComponents(text(heading))
-        .setThumbnailAccessory(new ThumbnailBuilder().setURL(song.thumbnail))
-    );
-  } else {
-    container.addTextDisplayComponents(text(heading));
-  }
-
-  container.addTextDisplayComponents(
-    text(`${progressLine(queue, song)}\n-# ${statusLine(queue)}`)
-  );
-
-  container.addSeparatorComponents(new SeparatorBuilder());
-
+  let next;
   if (upcoming.length > 0) {
     const lines = upcoming
       .slice(0, UP_NEXT_COUNT)
       .map(
-        (next, i) =>
-          `${i + 1}. ${songLink(next, 60)} \`${next.formattedDuration}\``
+        (s, i) => `${i + 1}. ${songLink(s, 60)} \`${s.formattedDuration}\``
       );
     const more = upcoming.length - UP_NEXT_COUNT;
     if (more > 0) lines.push(`-# …and ${more} more  •  ${queue.formattedDuration} total`);
-
-    container.addTextDisplayComponents(text(`**Up next**\n${lines.join("\n")}`));
+    next = `**Up next**\n${lines.join("\n")}`;
   } else {
-    container.addTextDisplayComponents(
-      text(
-        queue.autoplay
-          ? "-# Nothing queued. Autoplay will pick the next song."
-          : "-# Nothing queued. Add more with /play."
-      )
-    );
+    next = queue.autoplay
+      ? "-# Nothing queued. Autoplay will pick the next song."
+      : "-# Nothing queued. Add more with /play.";
   }
 
-  container.addActionRowComponents(
-    new ActionRowBuilder().addComponents(
-      button("previous", "previous", { disabled: queue.previousSongs.length === 0 }),
-      button("toggle", queue.paused ? "play" : "pause", { active: queue.paused }),
-      button("skip", "skip"),
-      button("stop", "stop", { danger: true }),
-      button("queue", "queue")
-    ),
-    new ActionRowBuilder().addComponents(
-      button("shuffle", "shuffle", { disabled: upcoming.length < 2 }),
-      button("loop", queue.repeatMode === RepeatMode.SONG ? "loop_one" : "loop", {
-        active: queue.repeatMode !== RepeatMode.DISABLED,
-      }),
-      button("autoplay", "autoplay", { active: queue.autoplay }),
-      button("voldown", "vol_down", { disabled: queue.volume <= 0 }),
-      button("volup", "vol_up", { disabled: queue.volume >= MAX_VOLUME })
-    )
-  );
+  const container = cards.card({
+    colour: cards.COLOURS[colour],
+    picture: "playing.jpg",
+    parts: [
+      { text: heading, thumbnail: song.thumbnail },
+      progressText(queue, song, colour),
+      cards.SEPARATOR,
+      next,
+      new ActionRowBuilder().addComponents(
+        button("previous", "previous", { tint: "cyan", disabled: queue.previousSongs.length === 0 }),
+        button("toggle", queue.paused ? "play" : "pause", { tint: "cyan", active: queue.paused }),
+        button("skip", "skip", { tint: "cyan" }),
+        button("stop", "stop", { danger: true }),
+        button("queue", "queue", { tint: "cyan" })
+      ),
+      new ActionRowBuilder().addComponents(
+        button("shuffle", "shuffle", { tint: "violet", disabled: upcoming.length < 2 }),
+        button("loop", queue.repeatMode === RepeatMode.SONG ? "loop_one" : "loop", {
+          tint: "violet",
+          active: queue.repeatMode !== RepeatMode.DISABLED,
+        }),
+        button("autoplay", "autoplay", { tint: "violet", active: queue.autoplay }),
+        button("voldown", "vol_down", { tint: "violet", disabled: queue.volume <= 0 }),
+        button("volup", "vol_up", { tint: "violet", disabled: queue.volume >= MAX_VOLUME })
+      ),
+    ],
+  });
 
   return { components: [container], allowedMentions: { parse: [] } };
 }
 
-/** What the panel turns into when playback is over. No buttons. */
+/** What the panel turns into when playback is over. No buttons, no picture. */
 function buildEnded(client, song) {
-  const container = new ContainerBuilder()
-    .setAccentColor(accentColour(client))
-    .addTextDisplayComponents(
-      text(
-        [
-          "-# ⏹  PLAYBACK ENDED",
-          song ? `Last played: ${songLink(song)}` : null,
-          "-# Use /play to start again.",
-        ]
-          .filter(Boolean)
-          .join("\n")
-      )
-    );
+  const container = cards.card({
+    colour: cards.COLOURS.violet,
+    parts: [
+      [
+        "-# PLAYBACK ENDED",
+        song ? `Last played: ${songLink(song)}` : null,
+        "-# Use /play to start again.",
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    ],
+  });
 
   return { components: [container], allowedMentions: { parse: [] } };
 }
@@ -208,26 +190,18 @@ function buildQueueList(client, queue) {
   const more = upcoming.length - QUEUE_LIST_COUNT;
   if (more > 0) lines.push(`-# …and ${more} more. Use /queue to page through them.`);
 
-  const container = new ContainerBuilder()
-    .setAccentColor(accentColour(client))
-    .addTextDisplayComponents(
-      text(
-        `**Now playing**\n${songLink(current)} \`${current.formattedDuration}\``
-      )
-    )
-    .addSeparatorComponents(new SeparatorBuilder())
-    .addTextDisplayComponents(
-      text(
-        lines.length
-          ? `**Up next**\n${lines.join("\n")}`
-          : "-# Nothing else is queued."
-      ),
-      text(
-        `-# ${queue.songs.length} song${
-          queue.songs.length === 1 ? "" : "s"
-        }  •  ${queue.formattedDuration} total`
-      )
-    );
+  const container = cards.card({
+    colour: cards.COLOURS[queue.paused ? "amber" : "cyan"],
+    parts: [
+      `**Now playing**\n${songLink(current)} \`${current.formattedDuration}\``,
+      cards.SEPARATOR,
+      // Long links must not push the message over Discord's text limit.
+      cards.cut(lines.length ? `**Up next**\n${lines.join("\n")}` : "-# Nothing else is queued.", 3400),
+      `-# ${queue.songs.length} song${
+        queue.songs.length === 1 ? "" : "s"
+      }  •  ${queue.formattedDuration} total`,
+    ],
+  });
 
   return { components: [container], allowedMentions: { parse: [] } };
 }

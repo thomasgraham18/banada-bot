@@ -1,4 +1,5 @@
-const { EmbedBuilder, SlashCommandBuilder } = require("discord.js");
+const { SlashCommandBuilder } = require("discord.js");
+const { reply } = require("../reply");
 
 /**
  * @description Play the previous song
@@ -34,19 +35,11 @@ module.exports = {
       );
 
     if (queue.previousSongs.length == 0) {
-      const embed = new EmbedBuilder()
-        .setColor(client.colour)
-        .setDescription("🚨 **There are no previous songs**");
-
-      interaction.editReply({ embeds: [embed] });
+      reply(interaction, "stop", "dot_coral", "**There are no previous songs**");
     } else {
       await queue.previous();
 
-      const embed = new EmbedBuilder()
-        .setColor(client.colour)
-        .setDescription("⏮ | Went back a song");
-
-      interaction.editReply({ embeds: [embed] });
+      reply(interaction, "move", "previous_cyan", "Went back a song");
     }
   },
 };

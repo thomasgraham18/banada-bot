@@ -1,4 +1,4 @@
-const { EmbedBuilder } = require("discord.js");
+const { message } = require("../../features/music/reply");
 
 /**
  * Emitted when autoplay is on but no related song could be found
@@ -7,9 +7,7 @@ const { EmbedBuilder } = require("discord.js");
  * @param {Queue} queue
  */
 module.exports = async (client, queue) => {
-  const embed = new EmbedBuilder()
-    .setColor(client.colour)
-    .setDescription("♾️ | **Autoplay couldn't find a related song.**");
+  const card = message("order", "autoplay_violet", "**Autoplay couldn't find a related song.**");
 
-  await queue.textChannel?.send({ embeds: [embed] }).catch(() => {});
+  await queue.textChannel?.send(card).catch(() => {});
 };

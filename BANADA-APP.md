@@ -6,8 +6,8 @@ in Discord even when Banada is closed.
 
 ## What it does
 - **Pack updates:** every time Banada Admin publishes a pack, the bot posts
-  "⛏️ Minecraft 1.0.14 is out" with the pack's "what's new" note in the updates channel.
-- **New Banada releases:** the app's release script posts "🎉 Banada 0.21.0 is out" (`kind: "app"`) with the
+  "Minecraft 1.0.14 is out" with the pack's "what's new" note in the updates channel.
+- **New Banada releases:** the app's release script posts "Banada 0.21.0 is out" (`kind: "app"`) with the
   notes friends read, once the download is checked.
 - **New buddies:** when a friend's Banada buddy hatches, the bot welcomes it in the updates
   channel ("Sam just moved in, and a violet arctic fox followed them."). It pings nobody. It
@@ -17,6 +17,12 @@ in Discord even when Banada is closed.
   any buddy) or friends (those with a friends' series buddy). Needs **Manage Webhooks** in the
   channel; without it the buddy shows inside the bot's own reply. No pings, one answer per
   mention, one per friend every 30 s.
+- **Cards:** these posts are cards with a picture from `src/assets/cards` (a picture file that
+  isn't there is simply left out). Discord fetches the pictures from this repository's `main`
+  branch and caches them by address, so to change one, **give the new file a new name** and change
+  the name where it is used (`features/banada-app/service.js`, or `utils/player.js` for
+  `playing.jpg`). The stage names that pick a buddy's picture are in
+  `features/banada-app/stages.json`.
 - **Play in voice:** a signed-in friend presses it on Banada's music player, and the bot
   joins the voice channel they are in, finds the song (by artist and title, like `/play`) and
   jumps to where they were. If it is already playing there, the song is queued.

@@ -1,4 +1,5 @@
-const { EmbedBuilder, SlashCommandBuilder } = require("discord.js");
+const { SlashCommandBuilder } = require("discord.js");
+const { reply } = require("../reply");
 
 /**
  * @description Move a song in the queue
@@ -66,10 +67,6 @@ module.exports = {
     const [song] = queue.songs.splice(tracks, 1);
     queue.songs.splice(position, 0, song);
 
-    const embed = new EmbedBuilder()
-      .setDescription(`**Moved • [${song.name}](${song.url})** to ${position}`)
-      .setColor(client.colour);
-
-    interaction.editReply({ embeds: [embed] });
+    reply(interaction, "order", "queue_violet", `**Moved • [${song.name}](${song.url})** to ${position}`);
   },
 };

@@ -9,6 +9,9 @@ const { scheduler, script, ui, UserError } = require("../../core");
 const store = require("./db");
 const activity = require("./activity");
 const fmt = require("./format");
+const cards = require("../../core/cards");
+const icons = require("../../utils/icons");
+const { MessageFlags } = require("discord.js");
 
 const JOB = "automation:leaderboard";
 const jobKey = (guildId, kind, timeframe) => `${guildId}:${kind}:${timeframe}`;
@@ -39,16 +42,46 @@ async function rows(guildId, kind, timeframe) {
   return { rows: store.stats.top(guildId, kind, fmt.periodStart(timeframe), fmt.LEADERBOARD_SIZE) };
 }
 
+/** A board nobody has reworded or given emotes is shown as a card. */
+const isPlain = (board, emotes) =>
+  (!board.script || board.script === fmt.DEFAULT_BOARD_SCRIPT) && !Object.keys(emotes).length;
+
+/** The card for a plain board: the same words as the default script. */
+function boardCard(kind, timeframe, ranked, note) {
+  const vars = fmt.boardVars(kind, timeframe);
+  const lines = ranked.slice(0, fmt.LEADERBOARD_SIZE).map((row, i) => {
+    const mark = i < 3 ? icons.text(`medal_${i + 1}`) : `\`#${i + 1}\``;
+    return `${mark} <@${row.userId}> · **${fmt.formatValue(kind, row)}**`;
+  });
+  const rest = lines.slice(3).join("\n");
+  return cards.payload(
+    cards.card({
+      colour: cards.COLOURS.amber,
+      parts: [
+        `## ${vars.kind} leaderboard · ${vars.timeframe}`,
+        lines.slice(0, 3).join("\n") || fmt.EMPTY_BOARD,
+        rest && cards.SEPARATOR,
+        rest,
+        "-# Updates every 10 minutes",
+        note && `-# ${note}`,
+      ],
+    })
+  );
+}
+
 /** The message payload for a board (also used by `view`). */
 async function payload(guild, channel, board) {
   const { rows: ranked, note } = await rows(guild.id, board.kind, board.timeframe);
   const emotes = store.boards.emotes(guild.id, board.kind);
+  if (isPlain(board, emotes)) return boardCard(board.kind, board.timeframe, ranked, note);
   const stored = fmt.boardScript(board.script, board.kind, ranked, emotes);
   const body = script.render(stored, { guild, channel, vars: fmt.boardVars(board.kind, board.timeframe) });
   if (note) body.content = `${body.content && body.content !== "​" ? `${body.content}\n` : ""}-# ${note}`;
   body.allowedMentions = { parse: [] }; // a board mentions up to 10 people: never ping them
   return body;
 }
+
+const isCard = (body) => Boolean(body.flags & MessageFlags.IsComponentsV2);
 
 /**
  * Re-renders a board. Edits its message, or posts a new one when the old
@@ -69,16 +102,32 @@ async function refresh(client, guildId, kind, timeframe, { resend = false } = {}
 
   const body = await payload(guild, channel, board);
   if (board.message_id && !resend) {
+    const edit = isCard(body) ? cards.asEdit(body) : { ...body, content: body.content ?? "" };
+    let outdated = false; // a card that now has to be an ordinary message
     const edited = await channel.messages
-      .edit(board.message_id, { ...body, content: body.content ?? "" })
+      .edit(board.message_id, edit)
       .then(() => true)
-      .catch((err) => (err.code === 10008 ? false : Promise.reject(err)));
+      .catch(async (err) => {
+        if (err.code === 10008) return false;
+        // Discord won't turn a card back into an ordinary message: post again.
+        if (err.code === 50035 && !isCard(body)) {
+          const old = await channel.messages.fetch(board.message_id).catch(() => null);
+          if (old?.flags?.has(MessageFlags.IsComponentsV2)) {
+            outdated = true;
+            return false;
+          }
+        }
+        throw err;
+      });
     if (edited) return true;
+    if (outdated) resend = true;
   }
-  if (resend && board.message_id) await channel.messages.delete(board.message_id).catch(() => {});
+  const old = resend ? board.message_id : null;
   const sent = await ui.safeSend(channel, body);
   if (!sent) throw new UserError(`I can't post in ${channel}. I need View Channel, Send Messages and Embed Links there.`);
   store.boards.setMessage(guildId, kind, timeframe, sent.id);
+  // Only once the new one is up, so a failed post keeps the old board.
+  if (old) await channel.messages.delete(old).catch(() => {});
   return true;
 }
 
