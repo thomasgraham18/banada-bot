@@ -168,8 +168,8 @@ async function announce(client, body) {
 
 // ---------------------------------------------------------------- new buddies
 
-// The buddies' pictures, in the app's public repository ("fox-violet-amber.png").
-const PICTURES = "https://raw.githubusercontent.com/thomasgraham18/banada-app/main/assets/buddies/3d/";
+// The buddies' pictures, in the public banada-downloads repository ("fox-violet-amber.png").
+const PICTURES = "https://raw.githubusercontent.com/thomasgraham18/banada-downloads/main/assets/buddies/3d/";
 
 /** "species-glow-accent", or null for an older server that doesn't say (or nonsense). */
 function pictureName(body) {
