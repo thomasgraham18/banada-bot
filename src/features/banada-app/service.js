@@ -191,10 +191,15 @@ function stageArt(name, stage) {
   return cards.has(file) ? file : null;
 }
 
-/** 1 to 4 for a stage's display name, or 0 for an unknown stage. */
-function stageNumber(name, stage) {
+/** The names of a buddy's four stages, or an empty list for an unknown animal. */
+function stageNames(name) {
   const species = name?.split("-")[0];
-  return species && Object.hasOwn(STAGES, species) ? STAGES[species].indexOf(stage) + 1 : 0;
+  return species && Object.hasOwn(STAGES, species) ? STAGES[species] : [];
+}
+
+/** 1 to 4 for a stage's display name, or 0 for an unknown stage. An older server writes "Elder fox". */
+function stageNumber(name, stage) {
+  return stageNames(name).findIndex((known) => known.toLowerCase() === stage.toLowerCase()) + 1;
 }
 
 /** Checks a hatched buddy from Banada's site server. */
@@ -275,7 +280,9 @@ function buddyNewsCard(n) {
   const kind = escapeMarkdown(`${n.color} ${n.species}`.trim()) || "buddy";
   const who = `${n.friend ? `${escapeMarkdown(n.friend)}'s` : "A friend's"} ${kind} ${name}`;
   const lines = [];
-  if (n.stage) lines.push(`${who} is ${/^[aeiou]/i.test(n.stage.name) ? "an" : "a"} **${escapeMarkdown(n.stage.name)}** now. ${escapeMarkdown(n.stage.how)}`.trim());
+  const reached = n.stage ? stageNumber(n.art, n.stage.name) : 0;
+  const stage = stageNames(n.art)[reached - 1] ?? n.stage?.name;
+  if (n.stage) lines.push(`${who} is ${/^[aeiou]/i.test(stage) ? "an" : "a"} **${escapeMarkdown(stage)}** now. ${escapeMarkdown(n.stage.how)}`.trim());
   if (n.achievements.length) {
     const count = n.achievements.length === 1 ? "an achievement" : `${n.achievements.length} achievements`;
     lines.push(`${n.stage ? "It also" : who} earned ${count}:`);
@@ -285,7 +292,7 @@ function buddyNewsCard(n) {
   // Achievements alone get the small drawing, not a big picture.
   if (!n.stage) return buddyCard(n, { body });
   return buddyCard(n, {
-    art: stageArt(n.art, stageNumber(n.art, n.stage.name)),
+    art: stageArt(n.art, reached),
     colour: cards.COLOURS.amber,
     title: `### ${escapeMarkdown(n.buddy)} grew up!`,
     body,

@@ -71,11 +71,14 @@ test("a buddy that grew up or achieved something is told without pinging anyone"
   const say = (body) => read(service.buddyNewsCard(service.parseBuddyNews(body)));
   const fox = { friend: "Sam", buddy: "Pixel", species: "arctic fox", color: "violet", picture: "fox-violet-amber" };
   const handy = { name: "Handy", how: "Used three different tools" };
-  const grew = say({ ...fox, stage: { name: "Elder fox", how: "Its aura burns brighter." } });
-  assert.equal(grew.texts[0], "### Pixel grew up!\nSam's violet arctic fox **Pixel** is an **Elder fox** now. Its aura burns brighter.");
+  const grew = say({ ...fox, stage: { name: "Elder Fox", how: "Its aura burns brighter." } });
+  assert.equal(grew.texts[0], "### Pixel grew up!\nSam's violet arctic fox **Pixel** is an **Elder Fox** now. Its aura burns brighter.");
   assert.match(grew.pictures[0], /cards\/buddies\/fox-violet-4\.webp$/);
   assert.deepEqual(grew.thumbnails, []);
   assert.equal(grew.colour, cards.COLOURS.amber);
+  // An older server's name for it.
+  const older = say({ ...fox, stage: { name: "Elder fox", how: "Its aura burns brighter." } });
+  assert.deepEqual([older.texts, older.pictures], [grew.texts, grew.pictures]);
   // An unknown stage: the small drawing instead of a picture.
   const odd = say({ ...fox, stage: { name: "Elder" } });
   assert.deepEqual(odd.pictures, []);
@@ -329,4 +332,11 @@ test("the member list leaves bots out, and says so when Discord won't give it", 
   await assert.rejects(service.members(client, "9"), /Try again/);
   guild.members.cache = all;
   assert.deepEqual(await service.members(client, "9"), want);
+});
+
+test("every word of a stage's name has its capital", () => {
+  for (const names of Object.values(require("./stages.json"))) {
+    assert.equal(names.length, 4);
+    for (const name of names) assert.ok(name.split(" ").every((word) => /^[A-Z]/.test(word)), name);
+  }
 });
